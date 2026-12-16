@@ -2139,3 +2139,52 @@ class OpenDOMApp {
         return types[triggerType] || triggerType;
     }
 
+    startDataUpdates() {
+        if (this.remoteMode) return;
+        this.updateSensorData();
+        this.updateActuatorData();
+        this.updateInterval = setInterval(() => {
+            if (this.authenticated) {
+                this.updateSensorData();
+                this.updateActuatorData();
+            }
+        }, 2000); // Update every 2 seconds
+    }
+
+    stopDataUpdates() {
+        if (this.updateInterval) {
+            clearInterval(this.updateInterval);
+            this.updateInterval = null;
+        }
+    }
+}
+
+// Global variable for app instance
+let app;
+
+// Initialize app when DOM is loaded
+document.addEventListener('DOMContentLoaded', () => {
+    app = new OpenDOMApp();
+    window.startTime = Date.now();
+});
+
+// Add CSS for internal notifications
+const style = document.createElement('style');
+style.textContent = `
+@keyframes slideIn {
+    from { transform: translateX(100%); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes slideOut {
+    from { transform: translateX(0); opacity: 1; }
+    to { transform: translateX(100%); opacity: 0; }
+}
+
+.internal-notification {
+    max-width: 300px;
+    word-wrap: break-word;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+`;
+document.head.appendChild(style);
