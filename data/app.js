@@ -19,6 +19,7 @@ class OpenDOMApp {
         this.remoteDeviceOnline = false;
         this.remoteRequestCounter = 0;
         this.pendingRemoteRequests = new Map();
+        this.mqttLoadPromise = null;
         
         this.init();
     }
@@ -75,13 +76,50 @@ class OpenDOMApp {
         document.getElementById('brokerBase').value = saved('base');
         document.getElementById('username').value = saved('user');
 
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/mqtt@5.3.5/dist/mqtt.min.js';
-        script.onerror = () => {
-            document.getElementById('loginError').textContent =
-                'La bibliothèque MQTT ne peut pas être chargée. Vérifiez la connexion Internet.';
-        };
-        document.head.appendChild(script);
+        this.mqttLoadPromise = this.loadMqttLibrary();
+        this.mqttLoadPromise.catch((error) => {
+            document.getElementById('loginError').textContent = error.message;
+            this.mqttLoadPromise = null;
+        });
+    }
+
+    async loadMqttLibrary() {
+        const sources = [
+            'https://cdn.jsdelivr.net/npm/mqtt@5.3.5/dist/mqtt.min.js',
+            'https://unpkg.com/mqtt@5.3.5/dist/mqtt.min.js'
+        ];
+        for (const source of sources) {
+            try {
+                await new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    const timeout = setTimeout(() => {
+                        script.remove();
+                        reject(new Error('Délai dépassé pendant le chargement MQTT.'));
+                    }, 15000);
+                    script.src = source;
+                    script.onload = () => {
+                        clearTimeout(timeout);
+                        if (typeof mqtt !== 'undefined') {
+                            resolve();
+                        } else {
+                            script.remove();
+                            reject(new Error('Le script chargé ne fournit pas MQTT.'));
+                        }
+                    };
+                    script.onerror = () => {
+                        clearTimeout(timeout);
+                        script.remove();
+                        reject(new Error('Chargement refusé depuis ' + new URL(source).hostname));
+                    };
+                    document.head.appendChild(script);
+                });
+                return;
+            } catch (error) {
+                console.warn('Échec du chargement MQTT depuis ' + source, error);
+            }
+        }
+
+        throw new Error('Bibliothèque MQTT indisponible. Vérifiez la connexion Internet ou le blocage des CDN.');
     }
 
     setRemoteStatus(text, state) {
@@ -98,7 +136,18 @@ class OpenDOMApp {
         const errorDiv = document.getElementById('loginError');
         errorDiv.textContent = '';
         if (typeof mqtt === 'undefined') {
-            errorDiv.textContent = 'Bibliothèque MQTT en chargement ou indisponible. Réessayez dans quelques secondes.';
+            errorDiv.textContent = 'Chargement de la bibliothèque MQTT…';
+            try {
+                if (!this.mqttLoadPromise) this.mqttLoadPromise = this.loadMqttLibrary();
+                await this.mqttLoadPromise;
+            } catch (error) {
+                this.mqttLoadPromise = null;
+                errorDiv.textContent = error.message;
+                return;
+            }
+        }
+        if (typeof mqtt === 'undefined') {
+            errorDiv.textContent = 'Bibliothèque MQTT chargée mais indisponible. Rechargez la page.';
             return;
         }
 
@@ -2090,52 +2139,3 @@ class OpenDOMApp {
         return types[triggerType] || triggerType;
     }
 
-    startDataUpdates() {
-        if (this.remoteMode) return;
-        this.updateSensorData();
-        this.updateActuatorData();
-        this.updateInterval = setInterval(() => {
-            if (this.authenticated) {
-                this.updateSensorData();
-                this.updateActuatorData();
-            }
-        }, 2000); // Update every 2 seconds
-    }
-
-    stopDataUpdates() {
-        if (this.updateInterval) {
-            clearInterval(this.updateInterval);
-            this.updateInterval = null;
-        }
-    }
-}
-
-// Global variable for app instance
-let app;
-
-// Initialize app when DOM is loaded
-document.addEventListener('DOMContentLoaded', () => {
-    app = new OpenDOMApp();
-    window.startTime = Date.now();
-});
-
-// Add CSS for internal notifications
-const style = document.createElement('style');
-style.textContent = `
-@keyframes slideIn {
-    from { transform: translateX(100%); opacity: 0; }
-    to { transform: translateX(0); opacity: 1; }
-}
-
-@keyframes slideOut {
-    from { transform: translateX(0); opacity: 1; }
-    to { transform: translateX(100%); opacity: 0; }
-}
-
-.internal-notification {
-    max-width: 300px;
-    word-wrap: break-word;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-`;
-document.head.appendChild(style);
