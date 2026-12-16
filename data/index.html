@@ -1,4 +1,3 @@
-<!-- Colle ici le code HTML de ton interface OPENDOM. -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -202,7 +201,9 @@
                                 <span id="chipModel">--</span>
                             </div>
                         </div>
-                        <a id="localSetupLink" class="btn btn-secondary" href="/setup">Configurer le Wi-Fi</a>
+                        <p id="wifiConnectionSummary" class="hint">État Wi-Fi : vérification…</p>
+                        <button id="wifiSettingsBtn" class="btn btn-secondary" type="button">Configurer le Wi-Fi</button>
+                        <a id="remoteAccessLink" class="btn btn-primary hidden" href="https://oliolidonald913-source.github.io/opendom-remote/" target="_blank" rel="noopener noreferrer">Accéder à distance</a>
                     </div>
                 </div>
                 <div id="remoteSettingsView" class="settings-grid hidden">
@@ -213,7 +214,7 @@
                             <div class="stat-item"><span>Carte</span><span id="remoteDeviceStatus">--</span></div>
                             <div class="stat-item"><span>Topic</span><span id="remoteTopicStatus">--</span></div>
                         </div>
-                        <p class="hint">Les règles automatiques continuent de fonctionner directement sur la carte, même sans connexion Internet.</p>
+                        <p class="hint">Les règles automatiques continuent de fonctionner directement sur la carte, même sans connexion Internet. Pour modifier appareils et règles, utilisez un compte MQTT autorisé à publier sur <code>&lt;base&gt;/config/request</code>.</p>
                     </div>
                 </div>
             </section>
@@ -427,6 +428,31 @@
                 <div class="form-actions">
                     <button type="button" id="cancelRule" class="btn btn-secondary">Annuler</button>
                     <button type="submit" class="btn btn-primary">Sauvegarder</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="wifiConfigModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Configuration Wi-Fi</h3>
+                <button id="closeWifiConfig" class="close-btn" type="button" aria-label="Fermer">×</button>
+            </div>
+            <p class="hint">Le point d’accès local reste actif pendant la vérification. La fenêtre se ferme uniquement après connexion confirmée.</p>
+            <form id="wifiConfigForm" class="login-form">
+                <div class="input-group">
+                    <label for="settingsWifiSsid">Nom du Wi-Fi (SSID)</label>
+                    <input id="settingsWifiSsid" type="text" maxlength="32" autocomplete="off" required>
+                </div>
+                <div class="input-group">
+                    <label for="settingsWifiPassword">Mot de passe Wi-Fi</label>
+                    <input id="settingsWifiPassword" type="password" maxlength="63" autocomplete="new-password">
+                </div>
+                <div id="wifiConfigMessage" class="error-message" role="status" aria-live="polite"></div>
+                <div class="form-actions">
+                    <button id="cancelWifiConfig" class="btn btn-secondary" type="button">Annuler</button>
+                    <button id="saveWifiConfig" class="btn btn-primary" type="submit">Enregistrer et vérifier</button>
                 </div>
             </form>
         </div>
