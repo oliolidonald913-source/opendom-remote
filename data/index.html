@@ -172,7 +172,7 @@
                             <button id="testNotificationBtn" class="btn btn-secondary">Tester</button>
                         </div>
                     </div>
-                    <div class="settings-card">
+                    <div id="localSystemSettingsCard" class="settings-card">
                         <h3>État du système</h3>
                         <div class="system-stats">
                             <div class="stat-item">
@@ -205,9 +205,7 @@
                         <button id="wifiSettingsBtn" class="btn btn-secondary" type="button">Configurer le Wi-Fi</button>
                         <a id="remoteAccessLink" class="btn btn-primary hidden" href="https://oliolidonald913-source.github.io/opendom-remote/" target="_blank" rel="noopener noreferrer">Accéder à distance</a>
                     </div>
-                </div>
-                <div id="remoteSettingsView" class="settings-grid hidden">
-                    <div class="settings-card">
+                    <div id="remoteSettingsView" class="settings-card hidden">
                         <h3>Connexion distante</h3>
                         <div class="system-stats">
                             <div class="stat-item"><span>Serveur</span><span id="remoteBrokerStatus">--</span></div>
@@ -215,6 +213,7 @@
                             <div class="stat-item"><span>Topic</span><span id="remoteTopicStatus">--</span></div>
                         </div>
                         <p class="hint">Les règles automatiques continuent de fonctionner directement sur la carte, même sans connexion Internet. Pour modifier appareils et règles, utilisez un compte MQTT autorisé à publier sur <code>&lt;base&gt;/config/request</code>.</p>
+                        <p class="hint">La configuration Wi-Fi reste disponible depuis l’interface locale.</p>
                     </div>
                 </div>
             </section>
