@@ -14,6 +14,7 @@ class OpenDOMApp {
         this.pendingAction = null;
         this.activeTab = 'devices';
         this.remoteMode = REMOTE_MODE;
+        this.forceLocalMode = new URLSearchParams(window.location.search).get('local') === '1';
         this.remoteClient = null;
         this.remoteBase = '';
         this.remoteDeviceOnline = false;
@@ -37,17 +38,22 @@ class OpenDOMApp {
         const token = localStorage.getItem('auth_token');
         if (token) {
             // Verifier que la session est encore valide cote ESP32
-            fetch('/api/system').then((r) => {
-                if (r.ok) {
-                    this.authenticated = true;
-                    this.currentUser = localStorage.getItem('current_user') || '';
-                    this.showMainApp();
-                    this.startDataUpdates();
-                } else {
+            fetch('/api/system').then(async (response) => {
+                if (!response.ok) {
                     localStorage.removeItem('auth_token');
                     localStorage.removeItem('current_user');
                     this.showLoginScreen();
+                    return;
                 }
+                const data = await response.json();
+                if (data.setupRequired && !this.forceLocalMode) {
+                    window.location.replace('/setup');
+                    return;
+                }
+                this.authenticated = true;
+                this.currentUser = localStorage.getItem('current_user') || '';
+                this.showMainApp();
+                this.startDataUpdates();
             }).catch(() => { this.showLoginScreen(); });
         }
     }
@@ -58,7 +64,7 @@ class OpenDOMApp {
         document.getElementById('remoteConnectionFields').classList.remove('hidden');
         document.getElementById('localDeviceManagement').classList.remove('hidden');
         document.getElementById('remoteDevicesView').classList.add('hidden');
-        document.getElementById('localSettingsGrid').classList.add('hidden');
+        document.getElementById('localSystemSettingsCard').classList.add('hidden');
         document.getElementById('remoteSettingsView').classList.remove('hidden');
         document.getElementById('username').placeholder = 'Utilisateur MQTT';
         document.getElementById('password').placeholder = 'Mot de passe MQTT';
@@ -514,6 +520,10 @@ class OpenDOMApp {
                 localStorage.setItem('current_user', data.user);
                 this.currentUser = data.user;
                 this.authenticated = true;
+                if (data.setupRequired && !this.forceLocalMode) {
+                    window.location.replace('/setup');
+                    return;
+                }
                 this.showMainApp();
                 this.startDataUpdates();
                 errorDiv.textContent = '';
