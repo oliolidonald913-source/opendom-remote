@@ -1,4 +1,3 @@
-// Colle ici le code JavaScript de ton interface OPENDOM.
 // OPENDOM PWA - Application JavaScript améliorée
 const REMOTE_MODE = new URLSearchParams(window.location.search).get('mode') === 'remote';
 
@@ -18,6 +17,8 @@ class OpenDOMApp {
         this.remoteClient = null;
         this.remoteBase = '';
         this.remoteDeviceOnline = false;
+        this.remoteRequestCounter = 0;
+        this.pendingRemoteRequests = new Map();
         
         this.init();
     }
@@ -54,11 +55,10 @@ class OpenDOMApp {
         const manifest = document.querySelector('link[rel="manifest"]');
         if (manifest) manifest.remove();
         document.getElementById('remoteConnectionFields').classList.remove('hidden');
-        document.getElementById('localDeviceManagement').classList.add('hidden');
-        document.getElementById('remoteDevicesView').classList.remove('hidden');
+        document.getElementById('localDeviceManagement').classList.remove('hidden');
+        document.getElementById('remoteDevicesView').classList.add('hidden');
         document.getElementById('localSettingsGrid').classList.add('hidden');
         document.getElementById('remoteSettingsView').classList.remove('hidden');
-        document.getElementById('localSetupLink').classList.add('hidden');
         document.getElementById('username').placeholder = 'Utilisateur MQTT';
         document.getElementById('password').placeholder = 'Mot de passe MQTT';
 
@@ -151,16 +151,18 @@ class OpenDOMApp {
             this.remoteClient.subscribe([
                 base + '/status',
                 base + '/sensors',
-                base + '/actuators'
+                base + '/actuators',
+                base + '/config/response'
             ], { qos: 1 }, (error) => {
                 if (error) {
                     errorDiv.textContent = 'Connexion établie, mais impossible de s’abonner aux données MQTT.';
                     console.error('MQTT subscribe error:', error);
+                    return;
                 }
+                this.showMainApp();
+                this.setRemoteStatus('Serveur connecté', 'online');
+                errorDiv.textContent = '';
             });
-            this.showMainApp();
-            this.setRemoteStatus('Serveur connecté', 'online');
-            errorDiv.textContent = '';
         });
         this.remoteClient.on('reconnect', () => {
             this.setRemoteStatus('Reconnexion…', 'warning');
@@ -169,6 +171,11 @@ class OpenDOMApp {
             this.remoteDeviceOnline = false;
             this.setRemoteStatus('Déconnecté', 'offline');
             this.updateDeviceCards();
+            this.pendingRemoteRequests.forEach((request, requestId) => {
+                clearTimeout(request.timeout);
+                request.reject(new Error('Connexion MQTT interrompue.'));
+                this.pendingRemoteRequests.delete(requestId);
+            });
         });
         this.remoteClient.on('error', (error) => {
             const message = 'Échec MQTT : ' + (error.message || 'vérifiez les identifiants et le serveur.');
@@ -182,6 +189,26 @@ class OpenDOMApp {
     }
 
     handleRemoteMessage(topic, text) {
+        if (topic === this.remoteBase + '/config/response') {
+            let response;
+            try {
+                response = JSON.parse(text);
+            } catch (error) {
+                console.warn('Réponse MQTT de configuration invalide.');
+                return;
+            }
+            const pending = this.pendingRemoteRequests.get(response.requestId);
+            if (!pending) return;
+            clearTimeout(pending.timeout);
+            this.pendingRemoteRequests.delete(response.requestId);
+            if (!response.success) {
+                pending.reject(new Error(response.error || 'La carte a refusé la configuration.'));
+            } else {
+                pending.resolve(response.config || {});
+            }
+            return;
+        }
+
         if (topic === this.remoteBase + '/status') {
             this.remoteDeviceOnline = text === 'online';
             this.setRemoteStatus(
@@ -223,6 +250,36 @@ class OpenDOMApp {
         }
     }
 
+    requestRemoteConfig(operation, config) {
+        if (!this.remoteClient || !this.remoteClient.connected) {
+            return Promise.reject(new Error('La connexion MQTT est indisponible.'));
+        }
+        const requestId = 'web-' + Date.now().toString(36) + '-' +
+            (++this.remoteRequestCounter).toString(36) + '-' +
+            Math.random().toString(36).slice(2, 8);
+        const request = { requestId, operation };
+        if (config) request.config = { devices: config.devices, rules: config.rules };
+
+        return new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => {
+                this.pendingRemoteRequests.delete(requestId);
+                reject(new Error('La carte ne répond pas à la demande de configuration.'));
+            }, 15000);
+            this.pendingRemoteRequests.set(requestId, { resolve, reject, timeout });
+            this.remoteClient.publish(
+                this.remoteBase + '/config/request',
+                JSON.stringify(request),
+                { qos: 1 },
+                (error) => {
+                    if (!error) return;
+                    clearTimeout(timeout);
+                    this.pendingRemoteRequests.delete(requestId);
+                    reject(new Error('Impossible d’envoyer la configuration : ' + error.message));
+                }
+            );
+        });
+    }
+
     initEventListeners() {
         // Login form
         document.getElementById('loginForm').addEventListener('submit', (e) => {
@@ -258,6 +315,20 @@ class OpenDOMApp {
 
         document.getElementById('testNotificationBtn').addEventListener('click', () => {
             this.showNotification('Test OPENDOM', 'Alerte de test avec son et vibration!');
+        });
+
+        document.getElementById('wifiSettingsBtn').addEventListener('click', () => {
+            this.openWifiConfigModal();
+        });
+        document.getElementById('wifiConfigForm').addEventListener('submit', (event) => {
+            event.preventDefault();
+            this.saveWifiConfig();
+        });
+        document.getElementById('closeWifiConfig').addEventListener('click', () => {
+            this.hideWifiConfigModal();
+        });
+        document.getElementById('cancelWifiConfig').addEventListener('click', () => {
+            this.hideWifiConfigModal();
         });
 
         // Tab management
@@ -336,7 +407,11 @@ class OpenDOMApp {
         document.querySelectorAll('.modal').forEach(modal => {
             modal.addEventListener('click', (e) => {
                 if (e.target === e.currentTarget) {
-                    modal.classList.remove('active');
+                    if (modal.id === 'wifiConfigModal') {
+                        this.hideWifiConfigModal();
+                    } else {
+                        modal.classList.remove('active');
+                    }
                 }
             });
         });
@@ -429,6 +504,7 @@ class OpenDOMApp {
         this.loadDevices();
         if (!this.remoteMode) {
             this.syncTime(); // Synchroniser l'heure après connexion
+            this.refreshWifiConnectionSummary();
         }
     }
 
@@ -470,6 +546,7 @@ class OpenDOMApp {
             this.loadDevicesManagement();
         } else if (sectionName === 'settings') {
             this.updateSystemStats();
+            this.refreshWifiConnectionSummary();
         }
     }
 
@@ -537,40 +614,68 @@ class OpenDOMApp {
     }
 
     async loadDevices() {
-        if (this.remoteMode) {
-            this.updateDeviceCards();
-            return;
-        }
-
         try {
-            const response = await fetch('/api/config');
-            const config = await response.json();
-            
-            // Clear existing devices and rules
+            const config = await this.getEditableConfig();
+            const previousSensors = new Map(this.sensors);
+            const previousActuators = new Map(this.actuators);
             this.sensors.clear();
             this.actuators.clear();
             this.rules.clear();
-            
-            // Store devices data
+
             config.devices.forEach(device => {
                 if (device.type === 'sensor') {
-                    this.sensors.set(device.id, device);
+                    const previous = previousSensors.get(device.id);
+                    this.sensors.set(device.id, Object.assign({}, device, previous && previous.lastReading
+                        ? { lastReading: previous.lastReading } : {}));
                 } else if (device.type === 'actuator') {
-                    this.actuators.set(device.id, device);
+                    const previous = previousActuators.get(device.id);
+                    this.actuators.set(device.id, Object.assign({}, device,
+                        previous ? { state: previous.state } : {}));
                 }
             });
-            
-            // Store rules data
-            if (config.rules) {
-                config.rules.forEach(rule => {
-                    this.rules.set(rule.id, rule);
-                });
-            }
-            
+            config.rules.forEach(rule => this.rules.set(rule.id, rule));
             this.updateDeviceCards();
+            if (this.activeTab === 'devices' && document.getElementById('devicesSection').classList.contains('active')) {
+                this.loadDevicesManagement();
+            } else if (this.activeTab === 'rules' && document.getElementById('devicesSection').classList.contains('active')) {
+                this.loadRulesManagement();
+            }
         } catch (error) {
             console.error('Error loading devices:', error);
+            if (this.remoteMode) this.showInternalNotification('Chargement de la configuration impossible : ' + error.message);
         }
+    }
+
+    async getEditableConfig() {
+        if (this.remoteMode) {
+            return this.requestRemoteConfig('get');
+        }
+        const response = await fetch('/api/config', { cache: 'no-store' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const config = await response.json();
+        if (!Array.isArray(config.devices) || !Array.isArray(config.rules)) {
+            throw new Error('Configuration reçue invalide.');
+        }
+        return config;
+    }
+
+    async saveEditableConfig(config) {
+        if (this.remoteMode) {
+            return this.requestRemoteConfig('set', config);
+        }
+        const response = await fetch('/api/config', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Root-Password': this.rootPassword,
+            },
+            body: JSON.stringify(config)
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+            throw new Error(result.error || 'Sauvegarde de la configuration refusée.');
+        }
+        return config;
     }
 
     async updateSensorData() {
@@ -1085,8 +1190,7 @@ class OpenDOMApp {
     }
 
     handleDeviceSubmit() {
-        this.pendingAction = 'save_device';
-        this.showRootPasswordModal();
+        this.authorizePendingAction('save_device');
     }
 
     async saveDevice() {
@@ -1108,9 +1212,7 @@ class OpenDOMApp {
         }
 
         try {
-            // Get current config
-            const configResponse = await fetch('/api/config');
-            const config = await configResponse.json();
+            const config = await this.getEditableConfig();
             
             // Update or add device
             const deviceIndex = config.devices.findIndex(d => d.id === deviceData.id);
@@ -1120,62 +1222,32 @@ class OpenDOMApp {
                 config.devices.push(deviceData);
             }
             
-            // Save config
-            const response = await fetch('/api/config', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Root-Password': this.rootPassword,
-                },
-                body: JSON.stringify(config)
-            });
-
-            const result = await response.json();
-            if (result.success) {
-                this.hideDeviceModal();
-                this.loadDevices();
-                this.showInternalNotification('Appareil sauvegardé avec succès');
-            } else {
-                alert('Erreur lors de la sauvegarde: ' + result.error);
-            }
+            await this.saveEditableConfig(config);
+            this.hideDeviceModal();
+            await this.loadDevices();
+            this.showInternalNotification('Appareil sauvegardé avec succès');
         } catch (error) {
             console.error('Error saving device:', error);
-            alert('Erreur de connexion');
+            alert('Erreur lors de la sauvegarde : ' + error.message);
         }
     }
 
     deleteDevice(deviceId) {
         this.currentEditingDevice = deviceId;
-        this.pendingAction = 'delete_device';
-        this.showRootPasswordModal();
+        this.authorizePendingAction('delete_device');
     }
 
     async performDeleteDevice() {
         try {
-            const configResponse = await fetch('/api/config');
-            const config = await configResponse.json();
+            const config = await this.getEditableConfig();
             
             config.devices = config.devices.filter(d => d.id !== this.currentEditingDevice);
-            
-            const response = await fetch('/api/config', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Root-Password': this.rootPassword,
-                },
-                body: JSON.stringify(config)
-            });
-
-            const result = await response.json();
-            if (result.success) {
-                this.loadDevices();
-                this.showInternalNotification('Appareil supprimé avec succès');
-            } else {
-                alert('Erreur lors de la suppression: ' + result.error);
-            }
+            await this.saveEditableConfig(config);
+            await this.loadDevices();
+            this.showInternalNotification('Appareil supprimé avec succès');
         } catch (error) {
             console.error('Error deleting device:', error);
-            alert('Erreur de connexion');
+            alert('Erreur lors de la suppression : ' + error.message);
         }
     }
 
@@ -1200,7 +1272,20 @@ class OpenDOMApp {
 
         this.rootPassword = password;
         this.hideRootPasswordModal();
-        
+
+        await this.executePendingAction();
+    }
+
+    authorizePendingAction(action) {
+        this.pendingAction = action;
+        if (this.remoteMode) {
+            this.executePendingAction();
+        } else {
+            this.showRootPasswordModal();
+        }
+    }
+
+    async executePendingAction() {
         if (this.pendingAction === 'save_device') {
             await this.saveDevice();
         } else if (this.pendingAction === 'delete_device') {
@@ -1298,6 +1383,109 @@ class OpenDOMApp {
             minute: '2-digit',
             second: '2-digit'
         });
+    }
+
+    async refreshWifiConnectionSummary() {
+        if (this.remoteMode) return;
+        const summary = document.getElementById('wifiConnectionSummary');
+        const remoteLink = document.getElementById('remoteAccessLink');
+        try {
+            const response = await fetch('/api/setup/status', { cache: 'no-store' });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const status = await response.json();
+            if (status.connected) {
+                summary.textContent = 'Wi-Fi connecté : ' + status.ssid + ' — ' + status.ip;
+                summary.classList.add('text-success');
+                summary.classList.remove('text-danger');
+                remoteLink.classList.remove('hidden');
+            } else {
+                summary.textContent = status.state === 'connecting'
+                    ? 'État Wi-Fi : connexion en cours…'
+                    : status.state === 'failed'
+                        ? 'État Wi-Fi : connexion échouée. Vérifiez les identifiants.'
+                        : 'État Wi-Fi : non connecté.';
+                summary.classList.remove('text-success');
+                summary.classList.toggle('text-danger', status.state === 'failed');
+                remoteLink.classList.add('hidden');
+            }
+        } catch (error) {
+            summary.textContent = 'État Wi-Fi indisponible : ' + error.message;
+            summary.classList.remove('text-success');
+            summary.classList.add('text-danger');
+            remoteLink.classList.add('hidden');
+        }
+    }
+
+    async openWifiConfigModal() {
+        const message = document.getElementById('wifiConfigMessage');
+        message.textContent = '';
+        message.classList.remove('text-success', 'text-warning', 'text-danger');
+        document.getElementById('wifiConfigModal').classList.add('active');
+        try {
+            const response = await fetch('/api/setup/status', { cache: 'no-store' });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const status = await response.json();
+            document.getElementById('settingsWifiSsid').value = status.ssid || '';
+        } catch (error) {
+            message.textContent = 'Impossible de lire l’état Wi-Fi : ' + error.message;
+            message.classList.add('text-danger');
+        }
+    }
+
+    hideWifiConfigModal() {
+        document.getElementById('wifiConfigModal').classList.remove('active');
+        document.getElementById('settingsWifiPassword').value = '';
+    }
+
+    async saveWifiConfig() {
+        const message = document.getElementById('wifiConfigMessage');
+        const submit = document.getElementById('saveWifiConfig');
+        const ssid = document.getElementById('settingsWifiSsid').value;
+        const password = document.getElementById('settingsWifiPassword').value;
+        submit.disabled = true;
+        message.textContent = 'Enregistrement effectué. Vérification de la connexion…';
+        message.classList.remove('text-success', 'text-danger');
+        message.classList.add('text-warning');
+        try {
+            const response = await fetch('/api/setup/wifi', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams({ ssid, password })
+            });
+            const result = await response.json();
+            if (!response.ok || !result.success) {
+                throw new Error(result.error || 'La configuration Wi-Fi a été refusée.');
+            }
+
+            const deadline = Date.now() + 35000;
+            while (Date.now() < deadline) {
+                const statusResponse = await fetch('/api/setup/status', { cache: 'no-store' });
+                if (!statusResponse.ok) {
+                    throw new Error('Lecture du statut impossible (HTTP ' + statusResponse.status + ').');
+                }
+                const status = await statusResponse.json();
+                if (status.connected) {
+                    this.hideWifiConfigModal();
+                    await this.refreshWifiConnectionSummary();
+                    this.showInternalNotification('Wi-Fi connecté. L’accès distant est prêt à être ouvert.');
+                    return;
+                }
+                if (status.state === 'failed') {
+                    throw new Error('Connexion Wi-Fi échouée. Vérifiez le nom du réseau et le mot de passe.');
+                }
+                message.textContent = 'Connexion au Wi-Fi en cours…';
+                message.classList.add('text-warning');
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+            throw new Error('Délai dépassé. La carte reste accessible en local; vérifiez les identifiants et réessayez.');
+        } catch (error) {
+            message.textContent = error.message;
+            message.classList.remove('text-warning', 'text-success');
+            message.classList.add('text-danger');
+            await this.refreshWifiConnectionSummary();
+        } finally {
+            submit.disabled = false;
+        }
     }
 
     async syncTime() {
@@ -1668,8 +1856,7 @@ class OpenDOMApp {
     }
 
     handleRuleSubmit() {
-        this.pendingAction = 'save_rule';
-        this.showRootPasswordModal();
+        this.authorizePendingAction('save_rule');
     }
 
     async saveRule() {
@@ -1747,9 +1934,7 @@ class OpenDOMApp {
         }
 
         try {
-            // Get current config
-            const configResponse = await fetch('/api/config');
-            const config = await configResponse.json();
+            const config = await this.getEditableConfig();
             
             // Update or add rule
             const ruleIndex = config.rules.findIndex(r => r.id === ruleData.id);
@@ -1759,62 +1944,32 @@ class OpenDOMApp {
                 config.rules.push(ruleData);
             }
             
-            // Save config
-            const response = await fetch('/api/config', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Root-Password': this.rootPassword,
-                },
-                body: JSON.stringify(config)
-            });
-
-            const result = await response.json();
-            if (result.success) {
-                this.hideRuleModal();
-                this.loadDevices(); // Reload all config
-                this.showInternalNotification('Règle sauvegardée avec succès');
-            } else {
-                alert('Erreur lors de la sauvegarde: ' + result.error);
-            }
+            await this.saveEditableConfig(config);
+            this.hideRuleModal();
+            await this.loadDevices();
+            this.showInternalNotification('Règle sauvegardée avec succès');
         } catch (error) {
             console.error('Error saving rule:', error);
-            alert('Erreur de connexion');
+            alert('Erreur lors de la sauvegarde : ' + error.message);
         }
     }
 
     deleteRule(ruleId) {
         this.currentEditingRule = ruleId;
-        this.pendingAction = 'delete_rule';
-        this.showRootPasswordModal();
+        this.authorizePendingAction('delete_rule');
     }
 
     async performDeleteRule() {
         try {
-            const configResponse = await fetch('/api/config');
-            const config = await configResponse.json();
+            const config = await this.getEditableConfig();
             
             config.rules = config.rules.filter(r => r.id !== this.currentEditingRule);
-            
-            const response = await fetch('/api/config', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Root-Password': this.rootPassword,
-                },
-                body: JSON.stringify(config)
-            });
-
-            const result = await response.json();
-            if (result.success) {
-                this.loadDevices(); // Reload all config
-                this.showInternalNotification('Règle supprimée avec succès');
-            } else {
-                alert('Erreur lors de la suppression: ' + result.error);
-            }
+            await this.saveEditableConfig(config);
+            await this.loadDevices();
+            this.showInternalNotification('Règle supprimée avec succès');
         } catch (error) {
             console.error('Error deleting rule:', error);
-            alert('Erreur de connexion');
+            alert('Erreur lors de la suppression : ' + error.message);
         }
     }
 
