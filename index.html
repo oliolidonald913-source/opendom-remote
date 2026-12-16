@@ -1,208 +1,480 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>OPENDOM - Accès à distance</title>
-<meta http-equiv="refresh" content="0; url=../data/index.html?mode=remote">
-<script>window.location.replace('../data/index.html?mode=remote');</script>
-<style>
-  :root { --bg:#f5f6f8; --card:#ffffff; --text:#1a1d21; --muted:#5b6470; --line:#d9dde3; --accent:#1f5fbf; --ok:#1a7f37; --warn:#b26a00; --bad:#c0392b; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#121417; --card:#1c2026; --text:#eceff3; --muted:#9aa4b2; --line:#2e353f; --accent:#5b9bff; --ok:#3fb950; --warn:#e3a008; --bad:#ff6b5e; }
-  }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-  header { padding:14px 16px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  h1 { font-size:1.15rem; margin:0; flex:1; }
-  .badge { font-size:.8rem; padding:3px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
-  .badge.ok { color:var(--ok); border-color:var(--ok); }
-  .badge.bad { color:var(--bad); border-color:var(--bad); }
-  .badge.warn { color:var(--warn); border-color:var(--warn); }
-  main { max-width:900px; margin:0 auto; padding:16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
-  h2 { font-size:1rem; margin:0 0 10px; }
-  label { display:block; font-size:.85rem; color:var(--muted); margin:10px 0 4px; }
-  input { width:100%; padding:10px; font-size:1rem; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
-  button { font-size:1rem; padding:10px 16px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
-  button.secondary { background:transparent; color:var(--accent); }
-  button:disabled { opacity:.5; cursor:not-allowed; }
-  .row { display:flex; gap:10px; flex-wrap:wrap; }
-  .row > div { flex:1; min-width:140px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; }
-  .item { border:1px solid var(--line); border-radius:10px; padding:12px; }
-  .item .name { font-weight:600; margin-bottom:6px; }
-  .item .val { font-size:1.05rem; margin:2px 0; }
-  .item .off { color:var(--muted); font-style:italic; }
-  .actuator { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-  .state-on { color:var(--ok); font-weight:600; }
-  .state-off { color:var(--muted); font-weight:600; }
-  .hint { font-size:.82rem; color:var(--muted); margin-top:8px; line-height:1.4; }
-  .error { color:var(--bad); font-size:.9rem; margin-top:8px; min-height:1.2em; }
-  .hidden { display:none; }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OPENDOM</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1a1a1a">
 </head>
 <body>
-<p>Redirection vers l’interface OPENDOM… <a href="../data/index.html?mode=remote">Ouvrir l’accès à distance</a></p>
-<header>
-  <h1>OPENDOM — accès à distance</h1>
-  <span id="badgeBroker" class="badge">Déconnecté</span>
-  <span id="badgeDevice" class="badge">Carte : inconnue</span>
-</header>
-<main>
-  <section id="loginCard" class="card">
-    <h2>Connexion au serveur MQTT</h2>
-    <label for="host">Serveur (hôte)</label>
-    <input id="host" placeholder="xxxxxxxx.ala.eu-central-1.emqxsl.com" autocomplete="off" autocapitalize="off">
-    <div class="row">
-      <div><label for="port">Port WebSocket TLS</label><input id="port" type="number" value="8084"></div>
-      <div><label for="path">Chemin</label><input id="path" value="/mqtt" autocapitalize="off"></div>
+    <!-- Login Screen -->
+    <div id="loginScreen" class="login-screen">
+        <div class="login-container">
+            <div class="logo">
+                <svg version="1.0" xmlns="http://www.w3.org/2000/svg" width="75" height="45" viewBox="0 0 300.000000 180.000000" preserveAspectRatio="xMidYMid meet" fill="currentColor">
+                    <g transform="translate(0.000000,180.000000) scale(0.050000,-0.050000)" fill="currentColor" stroke="none">
+                        <path d="M1380 3297 c-1477 -241 -1787 -2244 -450 -2908 1448 -720 2863 920 1963 2275 -42 63 -70 124 -63 135 28 46 1577 27 1738 -21 719 -214 949 -1042 433 -1560 -208 -209 -431 -296 -761 -297 -149 -1 -147 -4 -142 347 2 171 -2 352 -9 402 l-14 90 -247 0 -248 0 0 -668 0 -667 45 -12 c73 -20 594 -15 814 8 1189 122 1759 1473 1002 2374 -223 266 -503 430 -846 495 -183 34 -3009 41 -3215 7z m423 -506 c841 -150 1162 -1193 545 -1770 -425 -397 -1048 -396 -1452 4 -728 720 -98 1946 907 1766z"/>
+                    </g>
+                </svg>
+                <h1>OPENDOM</h1>
+            </div>
+            <form id="loginForm" class="login-form">
+                <div class="input-group">
+                    <input type="text" id="username" placeholder="Nom d'utilisateur" required>
+                </div>
+                <div class="input-group">
+                    <input type="password" id="password" placeholder="Mot de passe" required>
+                </div>
+                <div id="remoteConnectionFields" class="remote-connection-fields hidden">
+                    <h2>Connexion distante</h2>
+                    <div class="input-group">
+                        <input type="text" id="brokerHost" placeholder="Serveur MQTT" autocomplete="off" autocapitalize="off">
+                    </div>
+                    <div class="form-row">
+                        <div class="input-group">
+                            <input type="number" id="brokerPort" value="8084" min="1" max="65535" aria-label="Port WebSocket TLS">
+                        </div>
+                        <div class="input-group">
+                            <input type="text" id="brokerPath" value="/mqtt" aria-label="Chemin WebSocket MQTT" autocapitalize="off">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <input type="text" id="brokerBase" placeholder="Topic de base (ex. opendom/maison)" autocomplete="off" autocapitalize="off">
+                    </div>
+                    <p class="hint">Le mot de passe n'est pas mémorisé. Le serveur, le port, l'utilisateur et le topic restent enregistrés dans ce navigateur.</p>
+                </div>
+                <button type="submit" class="btn btn-primary">Se connecter</button>
+                <div id="loginError" class="error-message"></div>
+            </form>
+        </div>
     </div>
-    <label for="user">Utilisateur (compte « téléphone »)</label>
-    <input id="user" autocomplete="username" autocapitalize="off">
-    <label for="pass">Mot de passe</label>
-    <input id="pass" type="password" autocomplete="current-password">
-    <label for="base">Topic de base de la carte</label>
-    <input id="base" placeholder="opendom/MAISON" autocapitalize="off">
-    <div style="margin-top:14px"><button id="btnConnect" type="button">Se connecter</button></div>
-    <div id="loginError" class="error"></div>
-    <div class="hint">Le mot de passe n’est jamais enregistré. Le serveur, l’utilisateur et le topic sont mémorisés dans ce navigateur pour la prochaine fois.</div>
-  </section>
 
-  <section id="dashboard" class="hidden">
-    <div class="card">
-      <h2>Capteurs</h2>
-      <div id="sensors" class="grid"><span class="off">En attente de données…</span></div>
-      <div id="sensorAge" class="hint"></div>
+    <!-- Main App -->
+    <div id="mainApp" class="main-app hidden">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <div class="logo-small">
+                    <svg version="1.0" xmlns="http://www.w3.org/2000/svg" width="42" height="25" viewBox="0 0 300.000000 180.000000" preserveAspectRatio="xMidYMid meet" fill="currentColor">
+                        <g transform="translate(0.000000,180.000000) scale(0.050000,-0.050000)" fill="currentColor" stroke="none">
+                            <path d="M1380 3297 c-1477 -241 -1787 -2244 -450 -2908 1448 -720 2863 920 1963 2275 -42 63 -70 124 -63 135 28 46 1577 27 1738 -21 719 -214 949 -1042 433 -1560 -208 -209 -431 -296 -761 -297 -149 -1 -147 -4 -142 347 2 171 -2 352 -9 402 l-14 90 -247 0 -248 0 0 -668 0 -667 45 -12 c73 -20 594 -15 814 8 1189 122 1759 1473 1002 2374 -223 266 -503 430 -846 495 -183 34 -3009 41 -3215 7z m423 -506 c841 -150 1162 -1193 545 -1770 -425 -397 -1048 -396 -1452 4 -728 720 -98 1946 907 1766z"/>
+                        </g>
+                    </svg>
+                    <span>OPENDOM</span>
+                </div>
+                <span id="connectionBadge" class="connection-badge hidden">Connexion…</span>
+                <button id="profileBtn" class="profile-btn">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+                        <circle cx="12" cy="7" r="4"/>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Home Section -->
+            <section id="homeSection" class="section active">
+                <h2>Tableau de bord</h2>
+                <div id="deviceCards" class="device-grid">
+                    <!-- Device cards will be dynamically generated -->
+                </div>
+            </section>
+
+
+
+            <!-- Devices Section -->
+            <section id="devicesSection" class="section">
+                <div id="localDeviceManagement">
+                <div class="devices-tabs">
+                    <button class="tab-btn active" data-tab="devices">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"/>
+                            <path d="M8 12h8"/>
+                            <path d="M12 8v8"/>
+                        </svg>
+                        Appareils
+                    </button>
+                    <button class="tab-btn" data-tab="rules">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="6" cy="19" r="3"/>
+                            <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/>
+                            <circle cx="18" cy="5" r="3"/>
+                        </svg>
+                        Règles
+                    </button>
+                </div>
+
+                <!-- Devices Tab -->
+                <div id="devicesTab" class="tab-content active">
+                    <h2>Appareils</h2>
+                    <div class="devices-controls">
+                        <button id="addDeviceBtn" class="btn btn-primary">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="10"/>
+                                <path d="M8 12h8"/>
+                                <path d="M12 8v8"/>
+                            </svg>
+                            Ajouter appareil
+                        </button>
+                    </div>
+                    <div id="devicesList" class="devices-list">
+                        <!-- Devices configuration will be populated -->
+                    </div>
+                </div>
+
+                <!-- Rules Tab -->
+                <div id="rulesTab" class="tab-content">
+                    <h2>Règles d'automatisation</h2>
+                    <div class="devices-controls">
+                        <button id="addRuleBtn" class="btn btn-primary">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="5" x2="12" y2="19"></line>
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                            </svg>
+                            Ajouter règle
+                        </button>
+                    </div>
+                    <div id="rulesList" class="devices-list">
+                        <!-- Rules will be populated -->
+                    </div>
+                </div>
+                </div>
+                <div id="remoteDevicesView" class="hidden">
+                    <h2>Appareils</h2>
+                    <div id="remoteDeviceCards" class="device-grid"></div>
+                </div>
+            </section>
+
+            <!-- Settings Section -->
+            <section id="settingsSection" class="section">
+                <h2>Paramètres</h2>
+                <div id="localSettingsGrid" class="settings-grid">
+                    <div class="settings-card">
+                        <h3>Préférences</h3>
+                        <div class="setting-item">
+                            <label>Thème sombre</label>
+                            <button id="themeToggle" class="toggle-btn">
+                                <span class="toggle-slider"></span>
+                            </button>
+                        </div>
+                        <div class="setting-item">
+                            <label>Notifications</label>
+                            <button id="notificationToggle" class="toggle-btn">
+                                <span class="toggle-slider"></span>
+                            </button>
+                        </div>
+                        <div class="setting-item">
+                            <label>Test notification</label>
+                            <button id="testNotificationBtn" class="btn btn-secondary">Tester</button>
+                        </div>
+                    </div>
+                    <div class="settings-card">
+                        <h3>État du système</h3>
+                        <div class="system-stats">
+                            <div class="stat-item">
+                                <span>Mémoire libre</span>
+                                <span id="freeMemory">--</span>
+                            </div>
+                            <div class="stat-item">
+                                <span>Mémoire totale</span>
+                                <span id="totalHeap">--</span>
+                            </div>
+                            <div class="stat-item">
+                                <span>Température CPU</span>
+                                <span id="cpuTemp">--</span>
+                            </div>
+
+                            <div class="stat-item">
+                                <span>Heure système</span>
+                                <span id="currentTime">--</span>
+                            </div>
+                            <div class="stat-item">
+                                <span>Clients WiFi</span>
+                                <span id="wifiClients">--</span>
+                            </div>
+                            <div class="stat-item">
+                                <span>Modèle de puce</span>
+                                <span id="chipModel">--</span>
+                            </div>
+                        </div>
+                        <p id="wifiConnectionSummary" class="hint">État Wi-Fi : vérification…</p>
+                        <button id="wifiSettingsBtn" class="btn btn-secondary" type="button">Configurer le Wi-Fi</button>
+                        <a id="remoteAccessLink" class="btn btn-primary hidden" href="https://oliolidonald913-source.github.io/opendom-remote/" target="_blank" rel="noopener noreferrer">Accéder à distance</a>
+                    </div>
+                </div>
+                <div id="remoteSettingsView" class="settings-grid hidden">
+                    <div class="settings-card">
+                        <h3>Connexion distante</h3>
+                        <div class="system-stats">
+                            <div class="stat-item"><span>Serveur</span><span id="remoteBrokerStatus">--</span></div>
+                            <div class="stat-item"><span>Carte</span><span id="remoteDeviceStatus">--</span></div>
+                            <div class="stat-item"><span>Topic</span><span id="remoteTopicStatus">--</span></div>
+                        </div>
+                        <p class="hint">Les règles automatiques continuent de fonctionner directement sur la carte, même sans connexion Internet. Pour modifier appareils et règles, utilisez un compte MQTT autorisé à publier sur <code>&lt;base&gt;/config/request</code>.</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Navigation -->
+        <nav class="bottom-nav">
+            <button class="nav-btn active" data-section="home">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
+                    <polyline points="9,22 9,12 15,12 15,22"/>
+                </svg>
+                <span>Accueil</span>
+            </button>
+
+            <button class="nav-btn" data-section="devices">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M8 12h8"/>
+                    <path d="M12 8v8"/>
+                </svg>
+                <span>Appareils</span>
+            </button>
+            <button class="nav-btn" data-section="settings">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
+                </svg>
+                <span>Paramètres</span>
+            </button>
+        </nav>
     </div>
-    <div class="card">
-      <h2>Commandes</h2>
-      <div id="actuators" class="grid"><span class="off">En attente de données…</span></div>
-      <div class="hint">Les commandes passent par le serveur MQTT. Si la carte est hors ligne, elles ne sont pas exécutées.</div>
+
+    <!-- Profile Modal -->
+    <div id="profileModal" class="modal">
+        <div class="modal-content">
+            <div class="profile-info">
+                <div class="avatar">
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+                        <circle cx="12" cy="7" r="4"/>
+                    </svg>
+                </div>
+                <h3 id="profileName">Utilisateur</h3>
+                <p id="profileRole">Propriétaire</p>
+            </div>
+            <button id="logoutBtn" class="btn btn-secondary">Se déconnecter</button>
+        </div>
     </div>
-    <button id="btnDisconnect" class="secondary" type="button">Se déconnecter</button>
-  </section>
-</main>
 
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.3.5/dist/mqtt.min.js"></script>
-<script>
-(function () {
-  'use strict';
-  var $ = function (id) { return document.getElementById(id); };
-  var client = null, base = '', lastSensorsAt = 0, deviceOnline = false;
+    <!-- Add/Edit Device Modal -->
+    <div id="deviceModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="deviceModalTitle">Ajouter un appareil</h3>
+                <button id="closeDeviceModal" class="close-btn">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <form id="deviceForm">
+                <div class="form-group">
+                    <label for="deviceName">Nom de l'appareil</label>
+                    <input type="text" id="deviceName" required>
+                </div>
+                <div class="form-group">
+                    <label for="deviceType">Type d'appareil</label>
+                    <select id="deviceType" required>
+                        <option value="">Sélectionner...</option>
+                        <option value="sensor">Capteur</option>
+                        <option value="actuator">Actionneur</option>
+                    </select>
+                </div>
+                <div class="form-group" id="sensorTypeGroup" style="display: none;">
+                    <label for="sensorType">Type de capteur</label>
+                    <select id="sensorType">
+                        <option value="DHT11">DHT11 (Température/Humidité)</option>
+                        <option value="MQ2">MQ2 (Gaz)</option>
+                        <option value="ASC">ASC (Courant)</option>
+                        <option value="LDR">LDR (Luminosité)</option>
+                        <option value="PIR">PIR (Mouvement)</option>
+                        <option value="BUTTON">Bouton</option>
+                    </select>
+                </div>
+                <div class="form-group" id="actuatorTypeGroup" style="display: none;">
+                    <label for="actuatorType">Type d'actionneur</label>
+                    <select id="actuatorType">
+                        <option value="RELAY">Relais</option>
+                        <option value="BUZZER">Buzzer</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="devicePin">Pin GPIO</label>
+                    <input type="number" id="devicePin" min="0" max="39" required>
+                </div>
+                <div class="form-group" id="readIntervalGroup" style="display: none;">
+                    <label for="readInterval">Intervalle de lecture (ms)</label>
+                    <input type="number" id="readInterval" min="100" value="1000">
+                </div>
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="deviceEnabled" checked>
+                        <span class="checkbox-custom"></span>
+                        Appareil activé
+                    </label>
+                </div>
+                <div class="form-actions">
+                    <button type="button" id="cancelDevice" class="btn btn-secondary">Annuler</button>
+                    <button type="submit" class="btn btn-primary">Sauvegarder</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
-  function load(key) { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } }
-  function save(key, v) { try { localStorage.setItem(key, v); } catch (e) {} }
+    <!-- Add/Edit Rule Modal -->
+    <div id="ruleModal" class="modal">
+        <div class="modal-content rule-modal">
+            <div class="modal-header">
+                <h3 id="ruleModalTitle">Ajouter une règle</h3>
+                <button id="closeRuleModal" class="close-btn">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <form id="ruleForm">
+                <div class="form-group">
+                    <label for="ruleName">Nom de la règle</label>
+                    <input type="text" id="ruleName" required placeholder="Ex: Éclairage automatique">
+                </div>
+                
+                <div class="form-group">
+                    <label for="triggerType">Type de déclenchement</label>
+                    <select id="triggerType" required>
+                        <option value="">Sélectionner...</option>
+                        <option value="sensor_threshold">Seuil de capteur</option>
+                        <option value="sensor_combination">Combinaison de capteurs</option>
+                        <option value="schedule">Horaire programmé</option>
+                        <option value="critical_event">Événement critique</option>
+                    </select>
+                </div>
 
-  ['host', 'port', 'path', 'user', 'base'].forEach(function (k) {
-    var v = load('opendom_' + k); if (v) $(k).value = v;
-  });
+                <!-- Conditions Section -->
+                <div id="conditionsSection" style="display: none;">
+                    <h4>Conditions de déclenchement</h4>
+                    <div id="conditionsList">
+                        <!-- Conditions will be added dynamically -->
+                    </div>
+                    <button type="button" id="addConditionBtn" class="btn btn-secondary">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        Ajouter condition
+                    </button>
+                </div>
 
-  function setBadge(el, text, cls) { el.textContent = text; el.className = 'badge' + (cls ? ' ' + cls : ''); }
-  function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
-  function mk(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+                <!-- Schedule Section -->
+                <div id="scheduleSection" style="display: none;">
+                    <h4>Programmation horaire</h4>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="startTime">Heure de début</label>
+                            <input type="time" id="startTime">
+                        </div>
+                        <div class="form-group">
+                            <label for="endTime">Heure de fin</label>
+                            <input type="time" id="endTime">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Jours de la semaine</label>
+                        <div class="days-selector">
+                            <label class="day-checkbox"><input type="checkbox" value="mon"> Lun</label>
+                            <label class="day-checkbox"><input type="checkbox" value="tue"> Mar</label>
+                            <label class="day-checkbox"><input type="checkbox" value="wed"> Mer</label>
+                            <label class="day-checkbox"><input type="checkbox" value="thu"> Jeu</label>
+                            <label class="day-checkbox"><input type="checkbox" value="fri"> Ven</label>
+                            <label class="day-checkbox"><input type="checkbox" value="sat"> Sam</label>
+                            <label class="day-checkbox"><input type="checkbox" value="sun"> Dim</label>
+                        </div>
+                    </div>
+                </div>
 
-  function connect() {
-    $('loginError').textContent = '';
-    if (typeof mqtt === 'undefined') { $('loginError').textContent = 'Bibliothèque MQTT non chargée : vérifiez votre connexion Internet.'; return; }
-    var host = $('host').value.trim(), port = $('port').value.trim() || '8084', path = $('path').value.trim() || '/mqtt';
-    var user = $('user').value, pass = $('pass').value;
-    base = $('base').value.trim().replace(/\/+$/, '');
-    if (!host || !base || !user || !pass) { $('loginError').textContent = 'Renseignez le serveur, l’utilisateur, le mot de passe et le topic.'; return; }
-    if (!/^[A-Za-z0-9.-]+$/.test(host) || !/^\d{2,5}$/.test(port) || path.charAt(0) !== '/') { $('loginError').textContent = 'Serveur, port ou chemin invalide.'; return; }
-    ['host', 'port', 'path', 'user', 'base'].forEach(function (k) { save('opendom_' + k, $(k).value.trim()); });
+                <!-- Actions Section -->
+                <div id="actionsSection" style="display: none;">
+                    <h4>Actions à exécuter</h4>
+                    <div id="actionsList">
+                        <!-- Actions will be added dynamically -->
+                    </div>
+                    <button type="button" id="addActionBtn" class="btn btn-secondary">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        Ajouter action
+                    </button>
+                </div>
 
-    setBadge($('badgeBroker'), 'Connexion…', 'warn');
-    client = mqtt.connect('wss://' + host + ':' + port + path, {
-      username: user, password: pass,
-      clientId: 'opendom-web-' + Math.random().toString(16).slice(2, 10),
-      clean: true, reconnectPeriod: 3000, connectTimeout: 10000, keepalive: 30
-    });
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="ruleEnabled" checked>
+                        <span class="checkbox-custom"></span>
+                        Règle activée
+                    </label>
+                </div>
 
-    client.on('connect', function () {
-      setBadge($('badgeBroker'), 'Serveur connecté', 'ok');
-      $('loginCard').classList.add('hidden'); $('dashboard').classList.remove('hidden');
-      client.subscribe([base + '/status', base + '/sensors', base + '/actuators'], { qos: 1 });
-    });
-    client.on('reconnect', function () { setBadge($('badgeBroker'), 'Reconnexion…', 'warn'); });
-    client.on('close', function () { setBadge($('badgeBroker'), 'Déconnecté', 'bad'); });
-    client.on('error', function (err) {
-      var msg = (err && err.message) ? err.message : 'erreur de connexion';
-      $('loginError').textContent = 'Échec : ' + msg + ' (identifiants, port ou serveur à vérifier).';
-      setBadge($('badgeBroker'), 'Erreur', 'bad');
-    });
-    client.on('message', function (topic, payload) {
-      var text = payload.toString();
-      if (topic === base + '/status') {
-        deviceOnline = (text === 'online');
-        setBadge($('badgeDevice'), 'Carte : ' + (deviceOnline ? 'en ligne' : 'hors ligne'), deviceOnline ? 'ok' : 'bad');
-        updateButtons();
-        return;
-      }
-      var data; try { data = JSON.parse(text); } catch (e) { return; }
-      if (topic === base + '/sensors') { lastSensorsAt = Date.now(); renderSensors(data.sensors || []); }
-      if (topic === base + '/actuators') { renderActuators(data.actuators || []); }
-    });
-  }
+                <div class="form-actions">
+                    <button type="button" id="cancelRule" class="btn btn-secondary">Annuler</button>
+                    <button type="submit" class="btn btn-primary">Sauvegarder</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
-  function addLine(card, label, value) { card.appendChild(mk('div', 'val', label + ' : ' + value)); }
+    <div id="wifiConfigModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Configuration Wi-Fi</h3>
+                <button id="closeWifiConfig" class="close-btn" type="button" aria-label="Fermer">×</button>
+            </div>
+            <p class="hint">Le point d’accès local reste actif pendant la vérification. La fenêtre se ferme uniquement après connexion confirmée.</p>
+            <form id="wifiConfigForm" class="login-form">
+                <div class="input-group">
+                    <label for="settingsWifiSsid">Nom du Wi-Fi (SSID)</label>
+                    <input id="settingsWifiSsid" type="text" maxlength="32" autocomplete="off" required>
+                </div>
+                <div class="input-group">
+                    <label for="settingsWifiPassword">Mot de passe Wi-Fi</label>
+                    <input id="settingsWifiPassword" type="password" maxlength="63" autocomplete="new-password">
+                </div>
+                <div id="wifiConfigMessage" class="error-message" role="status" aria-live="polite"></div>
+                <div class="form-actions">
+                    <button id="cancelWifiConfig" class="btn btn-secondary" type="button">Annuler</button>
+                    <button id="saveWifiConfig" class="btn btn-primary" type="submit">Enregistrer et vérifier</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
-  function renderSensors(list) {
-    var box = $('sensors'); clear(box);
-    if (!list.length) { box.appendChild(mk('span', 'off', 'Aucun capteur.')); return; }
-    list.forEach(function (s) {
-      var c = mk('div', 'item'); c.appendChild(mk('div', 'name', String(s.name || s.id)));
-      if (!s.connected) { c.appendChild(mk('div', 'off', 'Capteur déconnecté')); box.appendChild(c); return; }
-      if (typeof s.temperature === 'number') addLine(c, 'Température', s.temperature.toFixed(1) + ' °C');
-      if (typeof s.humidity === 'number') addLine(c, 'Humidité', s.humidity.toFixed(0) + ' %');
-      if (typeof s.gas === 'number') addLine(c, 'Gaz', s.gas.toFixed(0));
-      if (typeof s.current === 'number') addLine(c, 'Courant', s.current.toFixed(2) + ' A');
-      if (typeof s.light === 'number') addLine(c, 'Luminosité', s.light.toFixed(0));
-      if (typeof s.motion === 'boolean') addLine(c, 'Mouvement', s.motion ? 'oui' : 'non');
-      if (typeof s.pressed === 'boolean') addLine(c, 'Bouton', s.pressed ? 'appuyé' : 'relâché');
-      box.appendChild(c);
-    });
-  }
+    <!-- Root Password Modal -->
+    <div id="rootPasswordModal" class="modal">
+        <div class="modal-content">
+            <h3>Authentification administrateur</h3>
+            <p>Cette action nécessite le mot de passe administrateur.</p>
+            <div class="form-group">
+                <label for="rootPassword">Mot de passe administrateur</label>
+                <input type="password" id="rootPassword" required>
+            </div>
+            <div id="rootPasswordError" class="error-message"></div>
+            <div class="form-actions">
+                <button id="cancelRootAuth" class="btn btn-secondary">Annuler</button>
+                <button id="confirmRootAuth" class="btn btn-primary">Confirmer</button>
+            </div>
+        </div>
+    </div>
 
-  function send(id, action) {
-    if (!client || !client.connected) return;
-    client.publish(base + '/cmd', JSON.stringify({ id: id, action: action }), { qos: 1 });
-  }
-
-  function renderActuators(list) {
-    var box = $('actuators'); clear(box);
-    if (!list.length) { box.appendChild(mk('span', 'off', 'Aucun actionneur.')); return; }
-    list.forEach(function (a) {
-      var c = mk('div', 'item'); c.appendChild(mk('div', 'name', String(a.name || a.id)));
-      var row = mk('div', 'actuator');
-      row.appendChild(mk('span', a.state ? 'state-on' : 'state-off', a.state ? 'ALLUMÉ' : 'ÉTEINT'));
-      var b = mk('button', '', a.state ? 'Éteindre' : 'Allumer');
-      b.setAttribute('data-cmd', '1');
-      b.addEventListener('click', function () { send(String(a.id), a.state ? 'turn_off' : 'turn_on'); });
-      row.appendChild(b); c.appendChild(row); box.appendChild(c);
-    });
-    updateButtons();
-  }
-
-  function updateButtons() {
-    var btns = document.querySelectorAll('#actuators button[data-cmd]');
-    for (var i = 0; i < btns.length; i++) btns[i].disabled = !deviceOnline;
-  }
-
-  setInterval(function () {
-    if (!lastSensorsAt) return;
-    var age = Math.round((Date.now() - lastSensorsAt) / 1000);
-    $('sensorAge').textContent = 'Dernière mise à jour il y a ' + age + ' s' + (age > 45 ? ' — données anciennes' : '');
-  }, 1000);
-
-  $('btnConnect').addEventListener('click', connect);
-  $('pass').addEventListener('keydown', function (e) { if (e.key === 'Enter') connect(); });
-  $('btnDisconnect').addEventListener('click', function () {
-    if (client) client.end(true);
-    $('dashboard').classList.add('hidden'); $('loginCard').classList.remove('hidden');
-    $('pass').value = ''; setBadge($('badgeBroker'), 'Déconnecté', ''); setBadge($('badgeDevice'), 'Carte : inconnue', '');
-  });
-})();
-</script>
+    <script src="app.js"></script>
 </body>
 </html>
