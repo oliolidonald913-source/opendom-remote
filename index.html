@@ -3,202 +3,81 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>OPENDOM - Accès à distance</title>
+<meta name="theme-color" content="#101820">
+<title>OPENDOM</title>
 <style>
-  :root { --bg:#f5f6f8; --card:#ffffff; --text:#1a1d21; --muted:#5b6470; --line:#d9dde3; --accent:#1f5fbf; --ok:#1a7f37; --warn:#b26a00; --bad:#c0392b; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#121417; --card:#1c2026; --text:#eceff3; --muted:#9aa4b2; --line:#2e353f; --accent:#5b9bff; --ok:#3fb950; --warn:#e3a008; --bad:#ff6b5e; }
-  }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-  header { padding:14px 16px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  h1 { font-size:1.15rem; margin:0; flex:1; }
-  .badge { font-size:.8rem; padding:3px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
-  .badge.ok { color:var(--ok); border-color:var(--ok); }
-  .badge.bad { color:var(--bad); border-color:var(--bad); }
-  .badge.warn { color:var(--warn); border-color:var(--warn); }
-  main { max-width:900px; margin:0 auto; padding:16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
-  h2 { font-size:1rem; margin:0 0 10px; }
-  label { display:block; font-size:.85rem; color:var(--muted); margin:10px 0 4px; }
-  input { width:100%; padding:10px; font-size:1rem; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
-  button { font-size:1rem; padding:10px 16px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
-  button.secondary { background:transparent; color:var(--accent); }
-  button:disabled { opacity:.5; cursor:not-allowed; }
-  .row { display:flex; gap:10px; flex-wrap:wrap; }
-  .row > div { flex:1; min-width:140px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; }
-  .item { border:1px solid var(--line); border-radius:10px; padding:12px; }
-  .item .name { font-weight:600; margin-bottom:6px; }
-  .item .val { font-size:1.05rem; margin:2px 0; }
-  .item .off { color:var(--muted); font-style:italic; }
-  .actuator { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-  .state-on { color:var(--ok); font-weight:600; }
-  .state-off { color:var(--muted); font-weight:600; }
-  .hint { font-size:.82rem; color:var(--muted); margin-top:8px; line-height:1.4; }
-  .error { color:var(--bad); font-size:.9rem; margin-top:8px; min-height:1.2em; }
-  .hidden { display:none; }
+:root{color-scheme:dark;--bg:#101820;--panel:#182630;--panel2:#203440;--line:#304652;--text:#eef5f7;--muted:#a8bac3;--accent:#31b6a4;--good:#54d18b;--bad:#ff7777;--warn:#f2bd62}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif;padding-bottom:78px}
+header{position:sticky;top:0;z-index:5;background:#101820ed;border-bottom:1px solid var(--line);padding:13px 16px;display:flex;align-items:center;gap:12px}
+.brand{font-weight:800;letter-spacing:.12em;flex:1}.brand span{color:var(--accent)}.badge{font-size:12px;border:1px solid var(--line);padding:5px 9px;border-radius:30px;color:var(--muted)}.badge.ok{color:var(--good);border-color:var(--good)}.badge.bad{color:var(--bad);border-color:var(--bad)}.badge.warn{color:var(--warn);border-color:var(--warn)}
+main{max-width:1050px;margin:auto;padding:18px 15px}.section{display:none}.section.active{display:block}h1{font-size:24px;margin:5px 0 18px}h2{font-size:17px;margin:0 0 13px}h3{font-size:15px;margin:0 0 8px}.muted,.hint{color:var(--muted)}.hint{font-size:13px;line-height:1.5;margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.card,.tile{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:15px;margin-bottom:13px}.metric{font-size:26px;font-weight:750;margin:8px 0}.small{font-size:12px;color:var(--muted)}.tile-title{font-weight:650;margin-bottom:8px}.value{font-size:18px;font-weight:650}.state-on{color:var(--good)}.state-off{color:var(--muted)}
+button,input{font:inherit}button{border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:#06221f;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button.danger{background:#512b32;color:#ffdadd}
+input{width:100%;border-radius:9px;border:1px solid var(--line);background:#101c24;color:var(--text);padding:11px}.field{margin:10px 0}.field label{display:block;color:var(--muted);font-size:13px;margin-bottom:5px}.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:flex;justify-content:center;background:#101820f5;border-top:1px solid var(--line);padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+nav button{flex:1;max-width:220px;background:transparent;color:var(--muted);padding:8px 4px;font-size:12px}nav button.active{color:var(--accent);background:#203b42}
+.hidden{display:none!important}.error{color:var(--bad);font-size:13px;min-height:20px}.tabs{display:flex;gap:8px;margin-bottom:14px}.tabs button{flex:1}.actuator{display:flex;justify-content:space-between;align-items:center;gap:10px}.lock{font-size:24px;color:var(--warn)}.statusline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(min-width:700px){main{padding:26px}.card{padding:19px}}
 </style>
 </head>
 <body>
-<header>
-  <h1>OPENDOM — accès à distance</h1>
-  <span id="badgeBroker" class="badge">Déconnecté</span>
-  <span id="badgeDevice" class="badge">Carte : inconnue</span>
-</header>
+<header><div class="brand"><span>O</span>PENDOM</div><span id="brokerBadge" class="badge">MQTT déconnecté</span><span id="deviceBadge" class="badge">Carte inconnue</span></header>
 <main>
-  <section id="loginCard" class="card">
-    <h2>Connexion au serveur MQTT</h2>
-    <label for="host">Serveur (hôte)</label>
-    <input id="host" placeholder="xxxxxxxx.ala.eu-central-1.emqxsl.com" autocomplete="off" autocapitalize="off">
-    <div class="row">
-      <div><label for="port">Port WebSocket TLS</label><input id="port" type="number" value="8084"></div>
-      <div><label for="path">Chemin</label><input id="path" value="/mqtt" autocapitalize="off"></div>
-    </div>
-    <label for="user">Utilisateur (compte « téléphone »)</label>
-    <input id="user" autocomplete="username" autocapitalize="off">
-    <label for="pass">Mot de passe</label>
-    <input id="pass" type="password" autocomplete="current-password">
-    <label for="base">Topic de base de la carte</label>
-    <input id="base" placeholder="opendom/MAISON" autocapitalize="off">
-    <div style="margin-top:14px"><button id="btnConnect" type="button">Se connecter</button></div>
-    <div id="loginError" class="error"></div>
-    <div class="hint">Le mot de passe n’est jamais enregistré. Le serveur, l’utilisateur et le topic sont mémorisés dans ce navigateur pour la prochaine fois.</div>
-  </section>
-
-  <section id="dashboard" class="hidden">
-    <div class="card">
-      <h2>Capteurs</h2>
-      <div id="sensors" class="grid"><span class="off">En attente de données…</span></div>
-      <div id="sensorAge" class="hint"></div>
-    </div>
-    <div class="card">
-      <h2>Commandes</h2>
-      <div id="actuators" class="grid"><span class="off">En attente de données…</span></div>
-      <div class="hint">Les commandes passent par le serveur MQTT. Si la carte est hors ligne, elles ne sont pas exécutées.</div>
-    </div>
-    <button id="btnDisconnect" class="secondary" type="button">Se déconnecter</button>
-  </section>
+<section id="login" class="section active">
+<h1>Accès à distance</h1><div class="card"><h2>Connexion sécurisée MQTT</h2>
+<div class="field"><label for="host">Serveur MQTT</label><input id="host" placeholder="Hôte EMQX" autocomplete="off"></div>
+<div class="row"><div class="field"><label for="port">Port WSS</label><input id="port" value="8084" inputmode="numeric"></div><div class="field"><label for="path">Chemin WebSocket</label><input id="path" value="/mqtt"></div></div>
+<div class="field"><label for="user">Utilisateur distant</label><input id="user" autocomplete="username"></div>
+<div class="field"><label for="pass">Mot de passe</label><input id="pass" type="password" autocomplete="current-password"></div>
+<div class="field"><label for="base">Topic de base</label><input id="base" placeholder="opendom/maison"></div>
+<button id="connect">Se connecter</button><div id="loginError" class="error"></div>
+<p class="hint">Utilisez un compte MQTT dédié à l’accès distant. Les identifiants ne sont pas intégrés au site. Le mot de passe reste uniquement en mémoire pendant la session.</p></div>
+</section>
+<div id="app" class="hidden">
+<section id="home" class="section active"><h1>Tableau de bord</h1>
+<div class="grid"><div class="tile"><div class="small">État de la carte</div><div id="homeOnline" class="metric">Inconnu</div></div><div class="tile"><div class="small">Capteurs reçus</div><div id="sensorCount" class="metric">—</div></div><div class="tile"><div class="small">Actionneurs</div><div id="actuatorCount" class="metric">—</div></div></div>
+<div class="card"><h2>Mesures des capteurs</h2><div id="homeSensors" class="grid"><span class="muted">En attente des données MQTT…</span></div><div id="sensorAge" class="hint"></div></div>
+<div class="card"><h2>Actionneurs</h2><div id="homeActuators" class="grid"><span class="muted">En attente des données MQTT…</span></div></div>
+</section>
+<section id="devices" class="section"><h1>Appareils</h1><div class="tabs"><button id="tabSensors" class="secondary">Capteurs</button><button id="tabActuators">Actionneurs</button></div><div id="deviceList" class="grid"></div></section>
+<section id="rules" class="section"><h1>Règles d’automatisation</h1><div class="card"><div class="lock">⌑</div><h2>Gestion distante non activée</h2><p class="muted">Le firmware actuel publie les états des capteurs et actionneurs et accepte les commandes d’actionneurs. Il ne fournit pas encore d’API MQTT sécurisée pour lire, créer, modifier ou supprimer les règles.</p><p class="hint">Cette fonction sera activée après ajout du protocole de requête/réponse et des contrôles d’autorisation côté ESP32. Aucun bouton fictif n’est proposé.</p></div></section>
+<section id="settings" class="section"><h1>Paramètres</h1><div class="card"><h2>Connexion distante</h2><div class="statusline"><span id="settingsBroker" class="badge">Déconnecté</span><span id="settingsDevice" class="badge">Carte inconnue</span></div><p class="hint">La configuration système, les identifiants Wi-Fi/MQTT et les paramètres réseau ne sont pas accessibles à distance avec le protocole firmware actuel. Ils ne sont donc ni affichés ni modifiables ici.</p><button id="disconnect" class="secondary">Se déconnecter</button></div><div class="card"><h2>État de synchronisation</h2><p id="lastUpdate" class="muted">Aucune donnée reçue.</p><p class="hint">Les données de télémétrie sont publiées par la carte sur MQTT. Une absence de mise à jour ne signifie pas que le capteur est défectueux.</p></div></section>
+<section id="profile" class="section"><h1>Profil</h1><div class="card"><h2>Session distante</h2><p class="muted">Cette session utilise un compte MQTT dédié. Le site ne gère pas les comptes utilisateurs OPENDOM locaux.</p><button id="profileDisconnect" class="danger">Fermer la session</button></div></section>
+</div>
 </main>
-
+<nav id="nav" class="hidden"><button data-page="home" class="active">⌂<br>Accueil</button><button data-page="devices">▦<br>Appareils</button><button data-page="rules">↻<br>Règles</button><button data-page="settings">⚙<br>Paramètres</button><button data-page="profile">♙<br>Profil</button></nav>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.3.5/dist/mqtt.min.js"></script>
 <script>
-(function () {
-  'use strict';
-  var $ = function (id) { return document.getElementById(id); };
-  var client = null, base = '', lastSensorsAt = 0, deviceOnline = false;
-
-  function load(key) { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } }
-  function save(key, v) { try { localStorage.setItem(key, v); } catch (e) {} }
-
-  ['host', 'port', 'path', 'user', 'base'].forEach(function (k) {
-    var v = load('opendom_' + k); if (v) $(k).value = v;
-  });
-
-  function setBadge(el, text, cls) { el.textContent = text; el.className = 'badge' + (cls ? ' ' + cls : ''); }
-  function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
-  function mk(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
-
-  function connect() {
-    $('loginError').textContent = '';
-    if (typeof mqtt === 'undefined') { $('loginError').textContent = 'Bibliothèque MQTT non chargée : vérifiez votre connexion Internet.'; return; }
-    var host = $('host').value.trim(), port = $('port').value.trim() || '8084', path = $('path').value.trim() || '/mqtt';
-    var user = $('user').value, pass = $('pass').value;
-    base = $('base').value.trim().replace(/\/+$/, '');
-    if (!host || !base || !user || !pass) { $('loginError').textContent = 'Renseignez le serveur, l’utilisateur, le mot de passe et le topic.'; return; }
-    if (!/^[A-Za-z0-9.-]+$/.test(host) || !/^\d{2,5}$/.test(port) || path.charAt(0) !== '/') { $('loginError').textContent = 'Serveur, port ou chemin invalide.'; return; }
-    ['host', 'port', 'path', 'user', 'base'].forEach(function (k) { save('opendom_' + k, $(k).value.trim()); });
-
-    setBadge($('badgeBroker'), 'Connexion…', 'warn');
-    client = mqtt.connect('wss://' + host + ':' + port + path, {
-      username: user, password: pass,
-      clientId: 'opendom-web-' + Math.random().toString(16).slice(2, 10),
-      clean: true, reconnectPeriod: 3000, connectTimeout: 10000, keepalive: 30
-    });
-
-    client.on('connect', function () {
-      setBadge($('badgeBroker'), 'Serveur connecté', 'ok');
-      $('loginCard').classList.add('hidden'); $('dashboard').classList.remove('hidden');
-      client.subscribe([base + '/status', base + '/sensors', base + '/actuators'], { qos: 1 });
-    });
-    client.on('reconnect', function () { setBadge($('badgeBroker'), 'Reconnexion…', 'warn'); });
-    client.on('close', function () { setBadge($('badgeBroker'), 'Déconnecté', 'bad'); });
-    client.on('error', function (err) {
-      var msg = (err && err.message) ? err.message : 'erreur de connexion';
-      $('loginError').textContent = 'Échec : ' + msg + ' (identifiants, port ou serveur à vérifier).';
-      setBadge($('badgeBroker'), 'Erreur', 'bad');
-    });
-    client.on('message', function (topic, payload) {
-      var text = payload.toString();
-      if (topic === base + '/status') {
-        deviceOnline = (text === 'online');
-        setBadge($('badgeDevice'), 'Carte : ' + (deviceOnline ? 'en ligne' : 'hors ligne'), deviceOnline ? 'ok' : 'bad');
-        updateButtons();
-        return;
-      }
-      var data; try { data = JSON.parse(text); } catch (e) { return; }
-      if (topic === base + '/sensors') { lastSensorsAt = Date.now(); renderSensors(data.sensors || []); }
-      if (topic === base + '/actuators') { renderActuators(data.actuators || []); }
-    });
-  }
-
-  function addLine(card, label, value) { card.appendChild(mk('div', 'val', label + ' : ' + value)); }
-
-  function renderSensors(list) {
-    var box = $('sensors'); clear(box);
-    if (!list.length) { box.appendChild(mk('span', 'off', 'Aucun capteur.')); return; }
-    list.forEach(function (s) {
-      var c = mk('div', 'item'); c.appendChild(mk('div', 'name', String(s.name || s.id)));
-      if (!s.connected) { c.appendChild(mk('div', 'off', 'Capteur déconnecté')); box.appendChild(c); return; }
-      if (typeof s.temperature === 'number') addLine(c, 'Température', s.temperature.toFixed(1) + ' °C');
-      if (typeof s.humidity === 'number') addLine(c, 'Humidité', s.humidity.toFixed(0) + ' %');
-      if (typeof s.gas === 'number') addLine(c, 'Gaz', s.gas.toFixed(0));
-      if (typeof s.current === 'number') addLine(c, 'Courant', s.current.toFixed(2) + ' A');
-      if (typeof s.light === 'number') addLine(c, 'Luminosité', s.light.toFixed(0));
-      if (typeof s.motion === 'boolean') addLine(c, 'Mouvement', s.motion ? 'oui' : 'non');
-      if (typeof s.pressed === 'boolean') addLine(c, 'Bouton', s.pressed ? 'appuyé' : 'relâché');
-      box.appendChild(c);
-    });
-  }
-
-  function send(id, action) {
-    if (!client || !client.connected) return;
-    client.publish(base + '/cmd', JSON.stringify({ id: id, action: action }), { qos: 1 });
-  }
-
-  function renderActuators(list) {
-    var box = $('actuators'); clear(box);
-    if (!list.length) { box.appendChild(mk('span', 'off', 'Aucun actionneur.')); return; }
-    list.forEach(function (a) {
-      var c = mk('div', 'item'); c.appendChild(mk('div', 'name', String(a.name || a.id)));
-      var row = mk('div', 'actuator');
-      row.appendChild(mk('span', a.state ? 'state-on' : 'state-off', a.state ? 'ALLUMÉ' : 'ÉTEINT'));
-      var b = mk('button', '', a.state ? 'Éteindre' : 'Allumer');
-      b.setAttribute('data-cmd', '1');
-      b.addEventListener('click', function () { send(String(a.id), a.state ? 'turn_off' : 'turn_on'); });
-      row.appendChild(b); c.appendChild(row); box.appendChild(c);
-    });
-    updateButtons();
-  }
-
-  function updateButtons() {
-    var btns = document.querySelectorAll('#actuators button[data-cmd]');
-    for (var i = 0; i < btns.length; i++) btns[i].disabled = !deviceOnline;
-  }
-
-  setInterval(function () {
-    if (!lastSensorsAt) return;
-    var age = Math.round((Date.now() - lastSensorsAt) / 1000);
-    $('sensorAge').textContent = 'Dernière mise à jour il y a ' + age + ' s' + (age > 45 ? ' — données anciennes' : '');
-  }, 1000);
-
-  $('btnConnect').addEventListener('click', connect);
-  $('pass').addEventListener('keydown', function (e) { if (e.key === 'Enter') connect(); });
-  $('btnDisconnect').addEventListener('click', function () {
-    if (client) client.end(true);
-    $('dashboard').classList.add('hidden'); $('loginCard').classList.remove('hidden');
-    $('pass').value = ''; setBadge($('badgeBroker'), 'Déconnecté', ''); setBadge($('badgeDevice'), 'Carte : inconnue', '');
-  });
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);let client=null,base='',sensors=[],actuators=[],online=false,lastAt=0,deviceTab='sensors';
+const saved=['host','port','path','user','base'];saved.forEach(k=>{try{$(k).value=localStorage.getItem('opendom_'+k)||$(k).value||''}catch(e){}});
+function badge(id,t,c){$(id).textContent=t;$(id).className='badge'+(c?' '+c:'')}
+function el(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n}
+function clear(n){n.replaceChildren()}
+function showPage(p){document.querySelectorAll('main .section').forEach(x=>x.classList.remove('active'));$(p).classList.add('active');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p))}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
+function renderSensorCards(target){const box=$(target);clear(box);if(!sensors.length){box.append(el('span','muted','Aucun capteur reçu.'));return}
+sensors.forEach(s=>{const c=el('div','tile');c.append(el('div','tile-title',String(s.name||s.id||'Capteur')));if(!s.connected)c.append(el('div','muted','Déconnecté'));else{const vals=[];if(typeof s.temperature==='number')vals.push(['Température',s.temperature.toFixed(1)+' °C']);if(typeof s.humidity==='number')vals.push(['Humidité',s.humidity.toFixed(0)+' %']);if(typeof s.gas==='number')vals.push(['Gaz',s.gas.toFixed(0)]);if(typeof s.current==='number')vals.push(['Courant',s.current.toFixed(2)+' A']);if(typeof s.light==='number')vals.push(['Luminosité',s.light.toFixed(0)]);if(typeof s.motion==='boolean')vals.push(['Mouvement',s.motion?'Oui':'Non']);if(typeof s.pressed==='boolean')vals.push(['Bouton',s.pressed?'Appuyé':'Relâché']);vals.forEach(v=>{const r=el('div','');r.append(el('span','small',v[0]+' : '),el('strong','value',v[1]));c.append(r)})}box.append(c)})}
+function send(id,action){if(!client||!client.connected||!online)return;client.publish(base+'/cmd',JSON.stringify({id:String(id),action}),{qos:1})}
+function renderActuatorCards(target){const box=$(target);clear(box);if(!actuators.length){box.append(el('span','muted','Aucun actionneur reçu.'));return}actuators.forEach(a=>{const c=el('div','tile');c.append(el('div','tile-title',String(a.name||a.id||'Actionneur')));const row=el('div','actuator');row.append(el('span',a.state?'state-on':'state-off',a.state?'ALLUMÉ':'ÉTEINT'));const b=el('button','',a.state?'Éteindre':'Allumer');b.disabled=!online;b.addEventListener('click',()=>send(a.id,a.state?'turn_off':'turn_on'));row.append(b);c.append(row);box.append(c)})}
+function renderAll(){renderSensorCards('homeSensors');renderActuatorCards('homeActuators');$('sensorCount').textContent=sensors.length;$('actuatorCount').textContent=actuators.length;$('homeOnline').textContent=online?'En ligne':'Hors ligne';$('homeOnline').className='metric '+(online?'state-on':'state-off');renderDeviceTab()}
+function renderDeviceTab(){const box=$('deviceList');clear(box);const list=deviceTab==='sensors'?sensors:actuators;if(!list.length){box.append(el('span','muted','Aucune donnée disponible.'));return}if(deviceTab==='sensors')renderSensorCards('deviceList');else renderActuatorCards('deviceList')}
+$('tabSensors').addEventListener('click',()=>{deviceTab='sensors';$('tabSensors').className='';$('tabActuators').className='secondary';renderDeviceTab()});
+$('tabActuators').addEventListener('click',()=>{deviceTab='actuators';$('tabActuators').className='';$('tabSensors').className='secondary';renderDeviceTab()});
+function connect(){ $('loginError').textContent='';if(typeof mqtt==='undefined'){$('loginError').textContent='La bibliothèque MQTT ne se charge pas. Vérifiez Internet.';return}
+const host=$('host').value.trim(),port=$('port').value.trim(),path=$('path').value.trim()||'/mqtt',user=$('user').value.trim(),pass=$('pass').value;base=$('base').value.trim().replace(/\/+$/,'');
+if(!host||!port||!user||!pass||!base){$('loginError').textContent='Tous les champs sont obligatoires.';return}if(!/^[a-zA-Z0-9.-]+$/.test(host)||!/^[0-9]{2,5}$/.test(port)||path[0]!=='/'){$('loginError').textContent='Paramètres du serveur invalides.';return}
+saved.forEach(k=>{try{localStorage.setItem('opendom_'+k,$(k).value.trim())}catch(e){}});
+badge('brokerBadge','Connexion…','warn');client=mqtt.connect('wss://'+host+':'+port+path,{username:user,password:pass,clientId:'opendom-web-'+Math.random().toString(16).slice(2,10),clean:true,reconnectPeriod:3000,connectTimeout:10000,keepalive:30});
+client.on('connect',()=>{badge('brokerBadge','MQTT connecté','ok');$('login').classList.remove('active');$('login').classList.add('hidden');$('app').classList.remove('hidden');$('nav').classList.remove('hidden');client.subscribe([base+'/status',base+'/sensors',base+'/actuators'],{qos:1});badge('settingsBroker','MQTT connecté','ok')});
+client.on('reconnect',()=>badge('brokerBadge','Reconnexion…','warn'));client.on('close',()=>{badge('brokerBadge','MQTT déconnecté','bad');badge('settingsBroker','Déconnecté','bad')});
+client.on('error',e=>{$('loginError').textContent='Connexion impossible : '+(e.message||'erreur MQTT');badge('brokerBadge','Erreur MQTT','bad')});
+client.on('message',(topic,payload)=>{const raw=payload.toString();if(topic===base+'/status'){online=raw==='online';badge('deviceBadge',online?'Carte en ligne':'Carte hors ligne',online?'ok':'bad');badge('settingsDevice',online?'Carte en ligne':'Carte hors ligne',online?'ok':'bad');$('homeOnline').textContent=online?'En ligne':'Hors ligne';renderAll();return}let d;try{d=JSON.parse(raw)}catch(e){return}if(topic===base+'/sensors'){sensors=Array.isArray(d.sensors)?d.sensors:[];lastAt=Date.now();$('lastUpdate').textContent='Dernière télémétrie reçue : '+new Date(lastAt).toLocaleString();renderAll()}if(topic===base+'/actuators'){actuators=Array.isArray(d.actuators)?d.actuators:[];renderAll()}});
+}
+function disconnect(){if(client){client.end(true);client=null}online=false;sensors=[];actuators=[];$('pass').value='';$('app').classList.add('hidden');$('nav').classList.add('hidden');$('login').classList.remove('hidden');$('login').classList.add('active');badge('brokerBadge','MQTT déconnecté','');badge('deviceBadge','Carte inconnue','');badge('settingsBroker','Déconnecté','');badge('settingsDevice','Carte inconnue','');}
+$('connect').addEventListener('click',connect);$('pass').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});$('disconnect').addEventListener('click',disconnect);$('profileDisconnect').addEventListener('click',disconnect);
+setInterval(()=>{if(lastAt){const age=Math.floor((Date.now()-lastAt)/1000);$('sensorAge').textContent='Dernière mise à jour des capteurs : il y a '+age+' s'+(age>45?' — données anciennes':'')}},1000);
 })();
 </script>
 </body>
