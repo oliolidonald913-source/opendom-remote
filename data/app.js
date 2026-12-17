@@ -259,7 +259,7 @@ class OpenDOMApp {
             if (!response.success) {
                 pending.reject(new Error(response.error || 'La carte a refusé la configuration.'));
             } else {
-                pending.resolve(response.config || {});
+                pending.resolve(response);
             }
             return;
         }
@@ -305,15 +305,99 @@ class OpenDOMApp {
         }
     }
 
-    requestRemoteConfig(operation, config) {
+    async requestRemoteConfig(operation, config, adminPassword) {
+        if (operation === 'get') {
+            const response = await this.publishRemoteRequest({ operation });
+            return response.config || {};
+        }
+
+        if (operation !== 'set') {
+            return this.publishRemoteRequest({ operation });
+        }
+
+        if (!adminPassword) {
+            throw new Error('Le mot de passe administrateur est requis.');
+        }
+
+        const challengeResponse = await this.publishRemoteRequest({ operation: 'auth_challenge' });
+        if (!challengeResponse.challenge) {
+            throw new Error('La carte n’a pas fourni de défi d’authentification.');
+        }
+
+        const requestId = this.createRemoteRequestId();
+        const configPayload = JSON.stringify({ devices: config.devices, rules: config.rules });
+        const proof = await this.createRemoteAdminProof(
+            adminPassword,
+            challengeResponse.requestId,
+            challengeResponse.challenge,
+            requestId,
+            configPayload
+        );
+        const response = await this.publishRemoteRequest({
+            requestId,
+            operation,
+            challengeId: challengeResponse.requestId,
+            configPayload,
+            proof
+        });
+        return response.config || {};
+    }
+
+    createRemoteRequestId() {
+        return 'web-' + Date.now().toString(36) + '-' +
+            (++this.remoteRequestCounter).toString(36) + '-' +
+            Math.random().toString(36).slice(2, 8);
+    }
+
+    async createRemoteAdminProof(password, challengeId, challenge, requestId, configPayload) {
+        if (!window.crypto || !window.crypto.subtle || typeof TextEncoder === 'undefined') {
+            throw new Error('La vérification sécurisée nécessite un navigateur récent et une connexion HTTPS.');
+        }
+
+        const encoder = new TextEncoder();
+        const passwordMaterial = await window.crypto.subtle.importKey(
+            'raw',
+            encoder.encode(password),
+            'PBKDF2',
+            false,
+            ['deriveKey']
+        );
+        const signingKey = await window.crypto.subtle.deriveKey(
+            {
+                name: 'PBKDF2',
+                salt: encoder.encode('OPENDOM-REMOTE-ADMIN-V1'),
+                iterations: 120000,
+                hash: 'SHA-256'
+            },
+            passwordMaterial,
+            { name: 'HMAC', hash: 'SHA-256', length: 256 },
+            false,
+            ['sign']
+        );
+        const message = [
+            'OPENDOM-ADMIN-v1',
+            challengeId,
+            challenge,
+            requestId,
+            'set',
+            configPayload
+        ].join('\n');
+        const signature = await window.crypto.subtle.sign(
+            'HMAC',
+            signingKey,
+            encoder.encode(message)
+        );
+        return Array.from(new Uint8Array(signature), byte =>
+            byte.toString(16).padStart(2, '0')
+        ).join('');
+    }
+
+    publishRemoteRequest(request) {
         if (!this.remoteClient || !this.remoteClient.connected) {
             return Promise.reject(new Error('La connexion MQTT est indisponible.'));
         }
-        const requestId = 'web-' + Date.now().toString(36) + '-' +
-            (++this.remoteRequestCounter).toString(36) + '-' +
-            Math.random().toString(36).slice(2, 8);
-        const request = { requestId, operation };
-        if (config) request.config = { devices: config.devices, rules: config.rules };
+        const requestId = request.requestId || this.createRemoteRequestId();
+        const payload = Object.assign({}, request, { requestId });
 
         return new Promise((resolve, reject) => {
             const timeout = setTimeout(() => {
@@ -323,7 +407,7 @@ class OpenDOMApp {
             this.pendingRemoteRequests.set(requestId, { resolve, reject, timeout });
             this.remoteClient.publish(
                 this.remoteBase + '/config/request',
-                JSON.stringify(request),
+                JSON.stringify(payload),
                 { qos: 1 },
                 (error) => {
                     if (!error) return;
@@ -720,7 +804,7 @@ class OpenDOMApp {
 
     async saveEditableConfig(config) {
         if (this.remoteMode) {
-            return this.requestRemoteConfig('set', config);
+            return this.requestRemoteConfig('set', config, this.rootPassword);
         }
         const response = await fetch('/api/config', {
             method: 'POST',
@@ -1337,11 +1421,7 @@ class OpenDOMApp {
 
     authorizePendingAction(action) {
         this.pendingAction = action;
-        if (this.remoteMode) {
-            this.executePendingAction();
-        } else {
-            this.showRootPasswordModal();
-        }
+        this.showRootPasswordModal();
     }
 
     async executePendingAction() {
