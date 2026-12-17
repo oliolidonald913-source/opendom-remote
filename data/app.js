@@ -20,6 +20,7 @@ class OpenDOMApp {
         this.remoteDeviceOnline = false;
         this.remoteRequestCounter = 0;
         this.pendingRemoteRequests = new Map();
+        this.remoteSigningKeyCache = null;
         this.mqttLoadPromise = null;
         
         this.init();
@@ -306,12 +307,53 @@ class OpenDOMApp {
     }
 
     async requestRemoteConfig(operation, config) {
-        const request = { operation };
+        const request = { operation, requestId: this.createRemoteRequestId() };
         if (operation === 'set') {
-            request.config = { devices: config.devices, rules: config.rules };
+            if (!this.rootPassword) {
+                throw new Error('Mot de passe administrateur requis.');
+            }
+            const configJson = JSON.stringify({ devices: config.devices, rules: config.rules });
+            const ts = Math.floor(Date.now() / 1000);
+            request.ts = ts;
+            request.configJson = configJson;
+            request.sig = await this.signRemoteConfig(this.rootPassword, request.requestId, ts, configJson);
         }
         const response = await this.publishRemoteRequest(request);
         return response.config || {};
+    }
+
+    // Cle de signature = PBKDF2-SHA256(mot de passe root, "opendom-config-v1:" + topic, 10000)
+    // Doit rester identique a src/Remote.cpp et OPENDOM_PBKDF2_ITERATIONS (include/Security.h).
+    async getRemoteSigningKey(rootPassword) {
+        if (!window.crypto || !window.crypto.subtle) {
+            throw new Error('Signature impossible : ouvrez la page en HTTPS (ou en fichier local).');
+        }
+        const marker = rootPassword + '\u001f' + this.remoteBase;
+        if (this.remoteSigningKeyCache && this.remoteSigningKeyCache.marker === marker) {
+            return this.remoteSigningKeyCache.key;
+        }
+        const encoder = new TextEncoder();
+        const passwordKey = await crypto.subtle.importKey(
+            'raw', encoder.encode(rootPassword), 'PBKDF2', false, ['deriveBits']);
+        const bits = await crypto.subtle.deriveBits({
+            name: 'PBKDF2',
+            hash: 'SHA-256',
+            salt: encoder.encode('opendom-config-v1:' + this.remoteBase),
+            iterations: 10000
+        }, passwordKey, 256);
+        const key = await crypto.subtle.importKey(
+            'raw', bits, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+        this.remoteSigningKeyCache = { marker, key };
+        return key;
+    }
+
+    async signRemoteConfig(rootPassword, requestId, ts, configJson) {
+        const key = await this.getRemoteSigningKey(rootPassword);
+        const message = ['opendom-config-v1', this.remoteBase, requestId, String(ts), configJson].join('\n');
+        const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message));
+        return Array.from(new Uint8Array(signature))
+            .map((byte) => byte.toString(16).padStart(2, '0'))
+            .join('');
     }
 
     createRemoteRequestId() {
@@ -554,6 +596,7 @@ class OpenDOMApp {
                 this.remoteClient.end(true);
                 this.remoteClient = null;
             }
+            this.remoteSigningKeyCache = null;
             this.remoteDeviceOnline = false;
             this.setRemoteStatus('Déconnecté', 'offline');
         } else {
@@ -1062,7 +1105,7 @@ class OpenDOMApp {
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
                 },
-                body: `id=${actuatorId}&action=toggle`
+                body: `id=${encodeURIComponent(actuatorId)}&action=toggle`
             });
 
             const data = await response.json();
@@ -1348,12 +1391,10 @@ class OpenDOMApp {
     }
 
     authorizePendingAction(action) {
+        // Le mot de passe administrateur est demande en local ET a distance :
+        // a distance, il sert a signer la demande (il n'est jamais envoye au broker).
         this.pendingAction = action;
-        if (this.remoteMode) {
-            this.executePendingAction();
-        } else {
-            this.showRootPasswordModal();
-        }
+        this.showRootPasswordModal();
     }
 
     async executePendingAction() {
@@ -1388,17 +1429,17 @@ class OpenDOMApp {
             
             deviceItem.innerHTML = `
                 <div class="device-info">
-                    <h4>${device.name}</h4>
-                    <p>${deviceType} - ${pinInfo} - ${statusInfo}</p>
+                    <h4>${this.escapeHtml(device.name)}</h4>
+                    <p>${this.escapeHtml(deviceType)} - ${this.escapeHtml(pinInfo)} - ${statusInfo}</p>
                 </div>
                 <div class="device-actions">
-                    <button class="btn btn-secondary" onclick="app.showEditDeviceModal('${device.id}')">
+                    <button class="btn btn-secondary" data-action="edit">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
                             <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
                         </svg>
                     </button>
-                    <button class="btn btn-danger" onclick="app.deleteDevice('${device.id}')">
+                    <button class="btn btn-danger" data-action="delete">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="3,6 5,6 21,6"/>
                             <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
@@ -1407,6 +1448,11 @@ class OpenDOMApp {
                 </div>
             `;
             
+            // Ecouteurs JS plutot que onclick="...": un id ne peut plus injecter de code
+            deviceItem.querySelector('[data-action="edit"]')
+                .addEventListener('click', () => this.showEditDeviceModal(device.id));
+            deviceItem.querySelector('[data-action="delete"]')
+                .addEventListener('click', () => this.deleteDevice(device.id));
             devicesList.appendChild(deviceItem);
         });
     }
@@ -1677,7 +1723,8 @@ class OpenDOMApp {
             // Sélectionner les jours
             if (rule.schedule.days) {
                 rule.schedule.days.forEach(day => {
-                    const checkbox = document.querySelector(`input[value="${day}"]`);
+                    const checkbox = Array.from(document.querySelectorAll('input[type="checkbox"]'))
+                        .find((input) => input.value === day);
                     if (checkbox) checkbox.checked = true;
                 });
             }
@@ -1715,7 +1762,7 @@ class OpenDOMApp {
                         <select class="condition-sensor" required onchange="app.updateParameterOptions('${conditionId}')">
                             <option value="">Sélectionner...</option>
                             ${Array.from(this.sensors.values()).map(sensor => 
-                                `<option value="${sensor.id}" data-type="${sensor.sensor_type}">${sensor.name}</option>`
+                                `<option value="${this.escapeHtml(sensor.id)}" data-type="${this.escapeHtml(sensor.sensor_type)}">${this.escapeHtml(sensor.name)}</option>`
                             ).join('')}
                         </select>
                     </div>
@@ -1773,14 +1820,14 @@ class OpenDOMApp {
                         <select class="condition-sensor" required onchange="app.updateParameterOptions('${conditionId}')">
                             <option value="">Sélectionner...</option>
                             ${Array.from(this.sensors.values()).map(sensor => 
-                                `<option value="${sensor.id}" data-type="${sensor.sensor_type}" ${sensor.id === condition.sensor_id ? 'selected' : ''}>${sensor.name}</option>`
+                                `<option value="${this.escapeHtml(sensor.id)}" data-type="${this.escapeHtml(sensor.sensor_type)}" ${sensor.id === condition.sensor_id ? 'selected' : ''}>${this.escapeHtml(sensor.name)}</option>`
                             ).join('')}
                         </select>
                     </div>
                     <div class="form-group">
                         <label>Paramètre</label>
                         <select class="condition-parameter" required>
-                            <option value="${condition.parameter}" selected>${this.getParameterDisplayName(condition.parameter)}</option>
+                            <option value="${this.escapeHtml(condition.parameter)}" selected>${this.escapeHtml(this.getParameterDisplayName(condition.parameter))}</option>
                         </select>
                     </div>
                     <div class="form-group">
@@ -1796,7 +1843,7 @@ class OpenDOMApp {
                     </div>
                     <div class="form-group">
                         <label>Valeur</label>
-                        <input type="number" class="condition-value" step="0.1" value="${condition.value}" required>
+                        <input type="number" class="condition-value" step="0.1" value="${this.escapeHtml(condition.value)}" required>
                     </div>
                     <div class="form-group">
                         <label>Logique</label>
@@ -1840,7 +1887,7 @@ class OpenDOMApp {
                         <select class="action-actuator" required>
                             <option value="">Sélectionner...</option>
                             ${Array.from(this.actuators.values()).map(actuator => 
-                                `<option value="${actuator.id}">${actuator.name}</option>`
+                                `<option value="${this.escapeHtml(actuator.id)}">${this.escapeHtml(actuator.name)}</option>`
                             ).join('')}
                         </select>
                     </div>
@@ -1882,7 +1929,7 @@ class OpenDOMApp {
                         <select class="action-actuator" required>
                             <option value="">Sélectionner...</option>
                             ${Array.from(this.actuators.values()).map(actuator => 
-                                `<option value="${actuator.id}" ${actuator.id === action.actuator_id ? 'selected' : ''}>${actuator.name}</option>`
+                                `<option value="${this.escapeHtml(actuator.id)}" ${actuator.id === action.actuator_id ? 'selected' : ''}>${this.escapeHtml(actuator.name)}</option>`
                             ).join('')}
                         </select>
                     </div>
@@ -1897,7 +1944,7 @@ class OpenDOMApp {
                     </div>
                     <div class="form-group">
                         <label>Durée (ms)</label>
-                        <input type="number" class="action-duration" value="${action.duration || ''}" placeholder="Optionnel">
+                        <input type="number" class="action-duration" value="${this.escapeHtml(action.duration || '')}" placeholder="Optionnel">
                     </div>
                     <button type="button" class="remove-btn" onclick="app.removeAction('${actionId}')">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2128,17 +2175,17 @@ class OpenDOMApp {
             
             ruleItem.innerHTML = `
                 <div class="device-info">
-                    <h4>${rule.name}</h4>
-                    <p>${triggerTypeText} - ${conditionsCount} condition(s), ${actionsCount} action(s) - ${statusText}</p>
+                    <h4>${this.escapeHtml(rule.name)}</h4>
+                    <p>${this.escapeHtml(triggerTypeText)} - ${conditionsCount} condition(s), ${actionsCount} action(s) - ${statusText}</p>
                 </div>
                 <div class="device-actions">
-                    <button class="btn btn-secondary" onclick="app.showEditRuleModal('${rule.id}')">
+                    <button class="btn btn-secondary" data-action="edit">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
                             <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
                         </svg>
                     </button>
-                    <button class="btn btn-danger" onclick="app.deleteRule('${rule.id}')">
+                    <button class="btn btn-danger" data-action="delete">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="3,6 5,6 21,6"/>
                             <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
@@ -2147,6 +2194,10 @@ class OpenDOMApp {
                 </div>
             `;
             
+            ruleItem.querySelector('[data-action="edit"]')
+                .addEventListener('click', () => this.showEditRuleModal(rule.id));
+            ruleItem.querySelector('[data-action="delete"]')
+                .addEventListener('click', () => this.deleteRule(rule.id));
             rulesList.appendChild(ruleItem);
         });
     }
