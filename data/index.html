@@ -47,6 +47,7 @@
                 </div>
                 <button type="submit" class="btn btn-primary">Se connecter</button>
                 <div id="loginError" class="error-message"></div>
+                <button id="openLoginCredentials" type="button" class="link-btn">Changer le nom d'utilisateur / mot de passe</button>
             </form>
         </div>
     </div>
@@ -76,6 +77,12 @@
 
         <!-- Main Content -->
         <main class="main-content">
+            <!-- Bandeau : recherche du Wi-Fi maison (texte insere avec textContent) -->
+            <div id="wifiBanner" class="wifi-banner hidden" role="status" aria-live="polite">
+                <span id="wifiBannerText"></span>
+                <a id="wifiBannerLink" class="wifi-banner-link hidden" href="/setup">Configurer un nouveau Wi-Fi</a>
+            </div>
+
             <!-- Home Section -->
             <section id="homeSection" class="section active">
                 <h2>Tableau de bord</h2>
@@ -204,6 +211,18 @@
                         <p id="wifiConnectionSummary" class="hint">État Wi-Fi : vérification…</p>
                         <button id="wifiSettingsBtn" class="btn btn-secondary" type="button">Configurer le Wi-Fi</button>
                         <a id="remoteAccessLink" class="btn btn-primary hidden" href="https://oliolidonald913-source.github.io/opendom-remote/" target="_blank" rel="noopener noreferrer">Accéder à distance</a>
+                    </div>
+                    <div id="credentialsCard" class="settings-card">
+                        <h3>Sécurité et accès</h3>
+                        <p class="hint">Chaque changement demande l’ancien mot de passe. Les nouveaux réglages sont gardés dans la carte, même après une mise à jour.</p>
+                        <div class="credentials-actions">
+                            <button class="btn btn-secondary" type="button" data-cred-mode="username">Changer le nom d’utilisateur</button>
+                            <button class="btn btn-secondary" type="button" data-cred-mode="password">Changer le mot de passe de connexion</button>
+                            <button class="btn btn-secondary" type="button" data-cred-mode="root">Changer le mot de passe administrateur</button>
+                            <button class="btn btn-secondary" type="button" data-cred-mode="ap">Wi-Fi OPENDOM (nom / mot de passe)</button>
+                        </div>
+                        <p id="credentialsRemoteHint" class="hint hidden">À distance, chaque changement est signé avec le mot de passe administrateur et les secrets sont chiffrés avant d’être envoyés au serveur MQTT. Il faut un compte MQTT autorisé à publier sur <code>&lt;base&gt;/config/request</code>.</p>
+                        <p class="hint">Retour aux identifiants d’usine : maintenez le bouton BOOT de la carte 10 secondes.</p>
                     </div>
                     <div id="remoteSettingsView" class="settings-card hidden">
                         <h3>Connexion distante</h3>
@@ -470,6 +489,74 @@
             <div class="form-actions">
                 <button id="cancelRootAuth" class="btn btn-secondary">Annuler</button>
                 <button id="confirmRootAuth" class="btn btn-primary">Confirmer</button>
+            </div>
+            <button id="openRootChangeFromModal" type="button" class="link-btn">Changer le mot de passe administrateur</button>
+        </div>
+    </div>
+
+    <!-- Changement des identifiants (Version 4) -->
+    <div id="credentialsModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="credModalTitle">Identifiants</h3>
+                <button id="closeCredentials" class="close-btn" type="button" aria-label="Fermer">×</button>
+            </div>
+            <div id="credModeTabs" class="cred-tabs hidden">
+                <button type="button" class="cred-tab-btn" data-cred-tab="username">Nom d’utilisateur</button>
+                <button type="button" class="cred-tab-btn" data-cred-tab="password">Mot de passe</button>
+            </div>
+            <p id="credIntro" class="hint"></p>
+            <form id="credForm" class="login-form" autocomplete="off" novalidate>
+                <div class="input-group" data-cred-field="oldUsername">
+                    <label for="credOldUsername">Ancien nom d’utilisateur</label>
+                    <input id="credOldUsername" type="text" maxlength="32" autocomplete="username" autocapitalize="off">
+                </div>
+                <div class="input-group" data-cred-field="currentPassword">
+                    <label for="credCurrentPassword">Mot de passe de connexion actuel</label>
+                    <input id="credCurrentPassword" type="password" maxlength="64" autocomplete="current-password">
+                </div>
+                <div class="input-group" data-cred-field="oldRoot">
+                    <label for="credOldRoot">Ancien mot de passe administrateur</label>
+                    <input id="credOldRoot" type="password" maxlength="64" autocomplete="off">
+                </div>
+                <div class="input-group" data-cred-field="newUsername">
+                    <label for="credNewUsername">Nouveau nom d’utilisateur (3 à 32 caractères)</label>
+                    <input id="credNewUsername" type="text" maxlength="32" autocomplete="off" autocapitalize="off">
+                </div>
+                <div class="input-group" data-cred-field="apSsid">
+                    <label for="credApSsid">Nom du Wi-Fi OPENDOM (1 à 32 caractères)</label>
+                    <input id="credApSsid" type="text" maxlength="32" autocomplete="off" autocapitalize="off">
+                </div>
+                <div class="input-group" data-cred-field="newPassword">
+                    <label id="credNewPasswordLabel" for="credNewPassword">Nouveau mot de passe</label>
+                    <input id="credNewPassword" type="password" maxlength="64" autocomplete="new-password">
+                </div>
+                <div class="input-group" data-cred-field="confirmPassword">
+                    <label for="credConfirmPassword">Confirmer le nouveau mot de passe</label>
+                    <input id="credConfirmPassword" type="password" maxlength="64" autocomplete="new-password">
+                </div>
+                <div class="input-group" data-cred-field="adminPassword">
+                    <label for="credAdminPassword">Mot de passe administrateur actuel</label>
+                    <input id="credAdminPassword" type="password" maxlength="64" autocomplete="off">
+                </div>
+                <div id="credMessage" class="error-message" role="status" aria-live="polite"></div>
+                <div class="form-actions">
+                    <button id="cancelCredentials" class="btn btn-secondary" type="button">Annuler</button>
+                    <button id="submitCredentials" class="btn btn-primary" type="submit">Valider</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Avertissement avant de changer le Wi-Fi OPENDOM -->
+    <div id="apWarningModal" class="modal">
+        <div class="modal-content">
+            <h3>Attention</h3>
+            <p id="apWarningText" class="warning-text">Votre téléphone sera déconnecté. Reconnectez-vous au Wi-Fi avec le nouveau nom / mot de passe.</p>
+            <p id="apWarningDetail" class="hint"></p>
+            <div class="form-actions">
+                <button id="cancelApWarning" class="btn btn-secondary" type="button">Annuler</button>
+                <button id="confirmApWarning" class="btn btn-primary" type="button">Confirmer</button>
             </div>
         </div>
     </div>
