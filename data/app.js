@@ -1,6 +1,13 @@
 // OPENDOM PWA - Application JavaScript améliorée
 const REMOTE_MODE = new URLSearchParams(window.location.search).get('mode') === 'remote';
 
+// Limites des identifiants : identiques a include/Credentials.h (octets UTF-8)
+const CRED_LIMITS = {
+    userMin: 3, userMax: 32,
+    loginPwMin: 6, rootPwMin: 6, pwMax: 64,
+    apSsidMin: 1, apSsidMax: 32, apPwMin: 8, apPwMax: 63
+};
+
 class OpenDOMApp {
     constructor() {
         this.authenticated = false;
@@ -22,6 +29,9 @@ class OpenDOMApp {
         this.pendingRemoteRequests = new Map();
         this.remoteSigningKeyCache = null;
         this.mqttLoadPromise = null;
+        this.credMode = null;            // 'username' | 'password' | 'root' | 'ap'
+        this.credFromLogin = false;      // formulaire ouvert depuis la page de connexion
+        this.wifiStatusInterval = null;
         
         this.init();
     }
@@ -68,6 +78,9 @@ class OpenDOMApp {
         document.getElementById('localSystemSettingsCard').classList.add('hidden');
         document.getElementById('remoteSettingsView').classList.remove('hidden');
         document.getElementById('username').placeholder = 'Utilisateur MQTT';
+        // Les identifiants MQTT sont geres chez le fournisseur, pas par la carte
+        document.getElementById('openLoginCredentials').classList.add('hidden');
+        document.getElementById('credentialsRemoteHint').classList.remove('hidden');
         document.getElementById('password').placeholder = 'Mot de passe MQTT';
 
         const saved = (key) => {
@@ -225,6 +238,7 @@ class OpenDOMApp {
         });
         this.remoteClient.on('close', () => {
             this.remoteDeviceOnline = false;
+            this.hideWifiBanner();
             this.setRemoteStatus('Déconnecté', 'offline');
             this.updateDeviceCards();
             this.pendingRemoteRequests.forEach((request, requestId) => {
@@ -267,6 +281,7 @@ class OpenDOMApp {
 
         if (topic === this.remoteBase + '/status') {
             this.remoteDeviceOnline = text === 'online';
+            this.updateRemoteWifiBanner();
             this.setRemoteStatus(
                 this.remoteClient && this.remoteClient.connected ? 'Serveur connecté' : 'Déconnecté',
                 this.remoteClient && this.remoteClient.connected ? 'online' : 'offline'
@@ -512,12 +527,49 @@ class OpenDOMApp {
             this.hideRootPasswordModal();
         });
 
+        // Identifiants (Version 4) : local et distant
+        document.getElementById('openLoginCredentials').addEventListener('click', () => {
+            this.openCredentialsModal('password', true);
+        });
+        document.getElementById('openRootChangeFromModal').addEventListener('click', () => {
+            this.hideRootPasswordModal();
+            this.pendingAction = null;
+            this.openCredentialsModal('root', false);
+        });
+        document.querySelectorAll('[data-cred-mode]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                this.openCredentialsModal(e.currentTarget.dataset.credMode, false);
+            });
+        });
+        document.querySelectorAll('[data-cred-tab]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                this.setCredentialsMode(e.currentTarget.dataset.credTab);
+            });
+        });
+        document.getElementById('credForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.submitCredentials();
+        });
+        document.getElementById('closeCredentials').addEventListener('click', () => this.hideCredentialsModal());
+        document.getElementById('cancelCredentials').addEventListener('click', () => this.hideCredentialsModal());
+        document.getElementById('cancelApWarning').addEventListener('click', () => {
+            // Annuler : rien n'est envoye, rien n'est enregistre
+            document.getElementById('apWarningModal').classList.remove('active');
+            this.setCredMessage('Changement annulé : aucun réglage modifié.', 'text-warning');
+        });
+        document.getElementById('confirmApWarning').addEventListener('click', () => {
+            document.getElementById('apWarningModal').classList.remove('active');
+            this.sendCredentials();
+        });
+
         // Close modals when clicking outside
         document.querySelectorAll('.modal').forEach(modal => {
             modal.addEventListener('click', (e) => {
                 if (e.target === e.currentTarget) {
                     if (modal.id === 'wifiConfigModal') {
                         this.hideWifiConfigModal();
+                    } else if (modal.id === 'credentialsModal') {
+                        this.hideCredentialsModal();
                     } else {
                         modal.classList.remove('active');
                     }
@@ -607,6 +659,7 @@ class OpenDOMApp {
         this.authenticated = false;
         this.currentUser = '';
         this.stopDataUpdates();
+        this.hideWifiBanner();
         this.showLoginScreen();
         this.hideProfileModal();
     }
@@ -2212,6 +2265,394 @@ class OpenDOMApp {
         return types[triggerType] || triggerType;
     }
 
+    // =====================================================================
+    // Identifiants (Version 4) : formulaires communs au mode local et distant
+    // =====================================================================
+    byteLength(value) {
+        return new TextEncoder().encode(String(value)).length;
+    }
+
+    hasControlChars(value) {
+        return /[\u0000-\u001f\u007f]/.test(value);
+    }
+
+    toHex(bytes) {
+        return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    openCredentialsModal(mode, fromLogin) {
+        this.credFromLogin = !!fromLogin && !this.remoteMode;
+        this.credPending = null;
+        document.querySelectorAll('#credForm input').forEach((input) => { input.value = ''; });
+        document.getElementById('credModeTabs').classList.toggle('hidden', !this.credFromLogin);
+        this.setCredentialsMode(mode);
+        document.getElementById('credentialsModal').classList.add('active');
+        if (mode === 'ap' && !this.remoteMode) {
+            // Pre-remplit le nom actuel (le mot de passe n'est jamais renvoye par la carte)
+            fetch('/api/system', { cache: 'no-store' })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((data) => {
+                    const ssidInput = document.getElementById('credApSsid');
+                    if (data && data.apSsid && !ssidInput.value) ssidInput.value = data.apSsid;
+                })
+                .catch(() => {});
+        }
+    }
+
+    hideCredentialsModal() {
+        document.getElementById('credentialsModal').classList.remove('active');
+        document.getElementById('apWarningModal').classList.remove('active');
+        document.querySelectorAll('#credForm input').forEach((input) => { input.value = ''; });
+        this.credPending = null;
+        this.setCredMessage('', '');
+    }
+
+    setCredMessage(text, cls) {
+        const message = document.getElementById('credMessage');
+        message.textContent = text;
+        message.classList.remove('text-success', 'text-warning', 'text-danger');
+        if (cls) message.classList.add(cls);
+    }
+
+    credFieldsFor(mode) {
+        const admin = this.remoteMode ? ['adminPassword'] : [];
+        if (mode === 'username') return ['oldUsername', 'currentPassword', 'newUsername'].concat(admin);
+        if (mode === 'password') {
+            return (this.credFromLogin ? ['oldUsername'] : [])
+                .concat(['currentPassword', 'newPassword', 'confirmPassword'], admin);
+        }
+        if (mode === 'root') return ['oldRoot', 'newPassword', 'confirmPassword'];
+        return ['apSsid', 'newPassword', 'confirmPassword', 'adminPassword'];
+    }
+
+    setCredentialsMode(mode) {
+        this.credMode = mode;
+        const fields = this.credFieldsFor(mode);
+        document.querySelectorAll('[data-cred-field]').forEach((group) => {
+            group.classList.toggle('hidden', !fields.includes(group.dataset.credField));
+        });
+        document.querySelectorAll('[data-cred-tab]').forEach((tab) => {
+            tab.classList.toggle('active', tab.dataset.credTab === mode);
+        });
+
+        const limits = CRED_LIMITS;
+        const texts = {
+            username: ['Changer le nom d’utilisateur',
+                'Saisissez l’ancien nom d’utilisateur et le mot de passe actuel, puis le nouveau nom.', ''],
+            password: ['Changer le mot de passe de connexion',
+                'Saisissez le mot de passe actuel, puis le nouveau deux fois.',
+                `Nouveau mot de passe de connexion (${limits.loginPwMin} à ${limits.pwMax} caractères)`],
+            root: ['Changer le mot de passe administrateur',
+                'Saisissez l’ancien mot de passe administrateur, puis le nouveau deux fois.',
+                `Nouveau mot de passe administrateur (${limits.rootPwMin} à ${limits.pwMax} caractères)`],
+            ap: ['Wi-Fi OPENDOM de la carte',
+                'Réglage système : le mot de passe administrateur actuel est demandé.',
+                `Nouveau mot de passe du Wi-Fi OPENDOM (${limits.apPwMin} à ${limits.apPwMax} caractères, WPA2)`]
+        }[mode];
+        document.getElementById('credModalTitle').textContent = texts[0];
+        let intro = texts[1];
+        if (this.remoteMode && (mode === 'username' || mode === 'password')) {
+            intro += ' À distance, le mot de passe administrateur est aussi demandé pour signer la demande.';
+        }
+        if (mode === 'username' || mode === 'password' || mode === 'root') {
+            intro += ' Toutes les sessions seront fermées : il faudra se reconnecter.';
+        }
+        document.getElementById('credIntro').textContent = intro;
+        if (texts[2]) document.getElementById('credNewPasswordLabel').textContent = texts[2];
+        const maxLen = mode === 'ap' ? limits.apPwMax : limits.pwMax;
+        document.getElementById('credNewPassword').maxLength = maxLen;
+        document.getElementById('credConfirmPassword').maxLength = maxLen;
+        document.getElementById('submitCredentials').textContent = mode === 'ap' ? 'Continuer' : 'Valider';
+        this.setCredMessage('', '');
+    }
+
+    // Controles identiques au firmware (le firmware refait tous ces controles)
+    validateCredentials() {
+        const v = (id) => document.getElementById(id).value;
+        const L = CRED_LIMITS;
+        const mode = this.credMode;
+        const values = {
+            oldUsername: v('credOldUsername'),
+            currentPassword: v('credCurrentPassword'),
+            oldRoot: v('credOldRoot'),
+            newUsername: v('credNewUsername'),
+            apSsid: v('credApSsid'),
+            newPassword: v('credNewPassword'),
+            confirmPassword: v('credConfirmPassword'),
+            adminPassword: v('credAdminPassword')
+        };
+        const checkNew = (min, max, oldValue) => {
+            const len = this.byteLength(values.newPassword);
+            if (len < min || len > max) return `Le nouveau mot de passe doit contenir ${min} à ${max} caractères.`;
+            if (values.newPassword !== values.confirmPassword) return 'Les deux saisies du nouveau mot de passe sont différentes.';
+            if (oldValue !== undefined && values.newPassword === oldValue) return 'Le nouveau mot de passe doit être différent de l’ancien.';
+            return '';
+        };
+        const needAdmin = this.remoteMode && (mode === 'username' || mode === 'password');
+        if (needAdmin && !values.adminPassword) return { error: 'Mot de passe administrateur requis.' };
+
+        if (mode === 'username') {
+            if (!values.oldUsername || !values.currentPassword) return { error: 'Ancien nom d’utilisateur et mot de passe actuel requis.' };
+            const len = this.byteLength(values.newUsername);
+            if (len < L.userMin || len > L.userMax || this.hasControlChars(values.newUsername) ||
+                values.newUsername !== values.newUsername.trim()) {
+                return { error: `Nouveau nom d’utilisateur : ${L.userMin} à ${L.userMax} caractères, sans espace au début ni à la fin.` };
+            }
+            if (values.newUsername === values.oldUsername) return { error: 'Le nouveau nom d’utilisateur doit être différent de l’ancien.' };
+        } else if (mode === 'password') {
+            if (this.credFromLogin && !values.oldUsername) return { error: 'Nom d’utilisateur requis.' };
+            if (!values.currentPassword) return { error: 'Mot de passe actuel requis.' };
+            const err = checkNew(L.loginPwMin, L.pwMax, values.currentPassword);
+            if (err) return { error: err };
+        } else if (mode === 'root') {
+            if (!values.oldRoot) return { error: 'Ancien mot de passe administrateur requis.' };
+            const err = checkNew(L.rootPwMin, L.pwMax, values.oldRoot);
+            if (err) return { error: err };
+        } else if (mode === 'ap') {
+            const len = this.byteLength(values.apSsid);
+            if (len < L.apSsidMin || len > L.apSsidMax || this.hasControlChars(values.apSsid)) {
+                return { error: `Nom du Wi-Fi OPENDOM : ${L.apSsidMin} à ${L.apSsidMax} caractères.` };
+            }
+            const err = checkNew(L.apPwMin, L.apPwMax);
+            if (err) return { error: err };
+            if (!values.adminPassword) return { error: 'Mot de passe administrateur actuel requis.' };
+        } else {
+            return { error: 'Demande invalide.' };
+        }
+        return { values };
+    }
+
+    submitCredentials() {
+        const check = this.validateCredentials();
+        if (check.error) {
+            this.setCredMessage(check.error, 'text-danger');
+            return;
+        }
+        this.credPending = { mode: this.credMode, fromLogin: this.credFromLogin, values: check.values };
+        if (this.credMode === 'ap') {
+            // Avertissement AVANT tout envoi : rien n'est enregistre sans "Confirmer"
+            document.getElementById('apWarningText').textContent = this.remoteMode
+                ? 'Les téléphones connectés au Wi-Fi OPENDOM seront déconnectés. Ils devront se reconnecter au Wi-Fi avec le nouveau nom / mot de passe.'
+                : 'Votre téléphone sera déconnecté. Reconnectez-vous au Wi-Fi avec le nouveau nom / mot de passe.';
+            document.getElementById('apWarningDetail').textContent =
+                'Nouveau nom : « ' + check.values.apSsid + ' ». La carte redémarre environ 1 seconde après la confirmation.';
+            document.getElementById('apWarningModal').classList.add('active');
+            return;
+        }
+        this.sendCredentials();
+    }
+
+    async sendCredentials() {
+        const pending = this.credPending;
+        if (!pending) return;
+        const submit = document.getElementById('submitCredentials');
+        submit.disabled = true;
+        this.setCredMessage(this.remoteMode ? 'Envoi signé à la carte…' : 'Vérification…', 'text-warning');
+        try {
+            if (this.remoteMode) {
+                await this.sendRemoteCredentials(pending);
+            } else {
+                await this.sendLocalCredentials(pending);
+            }
+            this.onCredentialsChanged(pending);
+        } catch (error) {
+            this.setCredMessage(error.message, 'text-danger');
+        } finally {
+            submit.disabled = false;
+        }
+    }
+
+    async sendLocalCredentials(pending) {
+        const v = pending.values;
+        let url = '/api/credentials/login';
+        const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+        let body;
+        if (pending.mode === 'username') {
+            body = { mode: 'username', old_username: v.oldUsername, current_password: v.currentPassword,
+                new_username: v.newUsername };
+        } else if (pending.mode === 'password') {
+            body = { mode: 'password', current_password: v.currentPassword,
+                new_password: v.newPassword, confirm_password: v.confirmPassword };
+            if (pending.fromLogin) body.old_username = v.oldUsername;
+        } else if (pending.mode === 'root') {
+            url = '/api/credentials/root';
+            body = { old_password: v.oldRoot, new_password: v.newPassword, confirm_password: v.confirmPassword };
+        } else {
+            url = '/api/credentials/ap';
+            headers['X-Root-Password'] = v.adminPassword;
+            body = { ssid: v.apSsid, password: v.newPassword, confirm_password: v.confirmPassword };
+        }
+        // Secrets dans le corps POST, jamais dans l'URL
+        const response = await fetch(url, { method: 'POST', headers, body: new URLSearchParams(body), cache: 'no-store' });
+        let result = {};
+        try { result = await response.json(); } catch (error) { result = {}; }
+        if (!response.ok || !result.success) {
+            if (response.status === 401 && !result.error) throw new Error('Session expirée : reconnectez-vous.');
+            throw new Error(result.error || ('Refusé (HTTP ' + response.status + ').'));
+        }
+        return result;
+    }
+
+    // Chiffre un champ pour l'envoi MQTT : 64 octets (complete par des 0) XOR
+    // HMAC-SHA256(cle, "opendom-enc-v1\n" + requestId + "\n" + champ + "\n" + bloc).
+    // Doit rester identique a decryptField() dans src/Remote.cpp.
+    async encryptCredentialField(key, requestId, name, value) {
+        const encoder = new TextEncoder();
+        const bytes = encoder.encode(String(value));
+        if (bytes.length > 64) throw new Error('Valeur trop longue (64 caractères maximum).');
+        const buf = new Uint8Array(64);
+        buf.set(bytes);
+        for (let block = 0; block < 2; block++) {
+            const label = 'opendom-enc-v1\n' + requestId + '\n' + name + '\n' + block;
+            const stream = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(label)));
+            for (let i = 0; i < 32; i++) buf[block * 32 + i] ^= stream[i];
+        }
+        return this.toHex(buf);
+    }
+
+    // Construit la demande MQTT signee (contexte "opendom-cred-v1", meme cle que "set")
+    async buildRemoteCredentialRequest(pending, requestId, ts) {
+        const v = pending.values;
+        const adminPassword = pending.mode === 'root' ? v.oldRoot : v.adminPassword;
+        const key = await this.getRemoteSigningKey(adminPassword);
+        let operation;
+        let fields;
+        const payload = {};
+        if (pending.mode === 'root') {
+            operation = 'cred_root';
+            fields = { new_password: v.newPassword, confirm_password: v.confirmPassword };
+        } else if (pending.mode === 'username') {
+            operation = 'cred_login';
+            payload.mode = 'username';
+            fields = { old_username: v.oldUsername, current_password: v.currentPassword, new_username: v.newUsername };
+        } else if (pending.mode === 'password') {
+            operation = 'cred_login';
+            payload.mode = 'password';
+            fields = { current_password: v.currentPassword, new_password: v.newPassword, confirm_password: v.confirmPassword };
+        } else {
+            operation = 'cred_ap';
+            fields = { ssid: v.apSsid, password: v.newPassword, confirm_password: v.confirmPassword };
+        }
+        for (const name of Object.keys(fields)) {
+            payload[name] = await this.encryptCredentialField(key, requestId, name, fields[name]);
+        }
+        const payloadJson = JSON.stringify(payload);
+        const message = ['opendom-cred-v1', this.remoteBase, requestId, String(ts), operation, payloadJson].join('\n');
+        const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message));
+        return { operation, requestId, ts, payloadJson, sig: this.toHex(new Uint8Array(signature)) };
+    }
+
+    async sendRemoteCredentials(pending) {
+        if (!this.remoteDeviceOnline) throw new Error('La carte est hors ligne : changement impossible pour le moment.');
+        const requestId = this.createRemoteRequestId();
+        const ts = Math.floor(Date.now() / 1000);
+        const request = await this.buildRemoteCredentialRequest(pending, requestId, ts);
+        return this.publishRemoteRequest(request);
+    }
+
+    onCredentialsChanged(pending) {
+        const mode = pending.mode;
+        this.hideCredentialsModal();
+        if (mode === 'ap') {
+            this.showInternalNotification('Wi-Fi OPENDOM modifié : « ' + pending.values.apSsid +
+                ' ». La carte redémarre ; reconnectez-vous avec le nouveau nom et le nouveau mot de passe.');
+            if (!this.remoteMode) this.stopDataUpdates();
+            return;
+        }
+        if (this.remoteMode) {
+            if (mode === 'root') {
+                this.remoteSigningKeyCache = null;
+                this.handleLogout();
+                document.getElementById('loginError').textContent =
+                    'Mot de passe administrateur modifié. Reconnectez-vous et utilisez le nouveau mot de passe.';
+            } else {
+                this.showInternalNotification('Identifiants de connexion locale modifiés. Les sessions locales ont été fermées.');
+            }
+            return;
+        }
+        const message = mode === 'root'
+            ? 'Mot de passe administrateur modifié. Reconnectez-vous.'
+            : 'Identifiants modifiés. Reconnectez-vous avec les nouveaux identifiants.';
+        this.forceRelogin(message);
+    }
+
+    // Session fermee par la carte (changement d'identifiants, delai, redemarrage)
+    forceRelogin(message) {
+        localStorage.removeItem('auth_token');
+        localStorage.removeItem('current_user');
+        this.authenticated = false;
+        this.currentUser = '';
+        this.rootPassword = null;
+        this.stopDataUpdates();
+        this.hideWifiBanner();
+        this.showLoginScreen();
+        document.getElementById('loginError').textContent = message;
+    }
+
+    // ===================== Bandeau Wi-Fi maison =====================
+    hideWifiBanner() {
+        const banner = document.getElementById('wifiBanner');
+        if (banner) banner.classList.add('hidden');
+    }
+
+    // Texte insere avec textContent : le nom du Wi-Fi est echappe par le navigateur
+    renderWifiBanner(state, ssid, seconds, timeout) {
+        const banner = document.getElementById('wifiBanner');
+        const text = document.getElementById('wifiBannerText');
+        const link = document.getElementById('wifiBannerLink');
+        const name = String(ssid || '');
+        banner.classList.remove('searching', 'not-found');
+        if (state === 'searching') {
+            let line = 'Recherche du Wi-Fi « ' + name + ' »…';
+            if (typeof seconds === 'number' && typeof timeout === 'number') {
+                line += ' (' + Math.min(seconds, timeout) + ' s / ' + timeout + ' s)';
+            }
+            text.textContent = line;
+            banner.classList.add('searching');
+        } else if (state === 'not_found') {
+            text.textContent = 'Wi-Fi « ' + name + ' » introuvable. Configurez un nouveau Wi-Fi.';
+            banner.classList.add('not-found');
+        } else {
+            banner.classList.add('hidden');
+            return;
+        }
+        link.classList.remove('hidden');
+        banner.classList.remove('hidden');
+    }
+
+    async refreshWifiBanner() {
+        if (this.remoteMode) return;
+        try {
+            const response = await fetch('/api/system', { cache: 'no-store' });
+            if (response.status === 401) {
+                if (this.authenticated) this.forceRelogin('Session fermée (identifiants modifiés ou délai dépassé) : reconnectez-vous.');
+                return;
+            }
+            if (!response.ok) return;
+            const data = await response.json();
+            this.renderWifiBanner(data.wifiState, data.wifiSsid, data.wifiSearchSeconds, data.wifiSearchTimeout);
+        } catch (error) {
+            // Carte injoignable (redemarrage...) : on garde l'affichage actuel
+        }
+    }
+
+    // A distance, une carte sans Wi-Fi maison est forcement hors ligne
+    updateRemoteWifiBanner() {
+        if (!this.remoteMode) return;
+        const banner = document.getElementById('wifiBanner');
+        const connected = this.remoteClient && this.remoteClient.connected;
+        if (!connected || this.remoteDeviceOnline || !this.authenticated) {
+            banner.classList.add('hidden');
+            return;
+        }
+        banner.classList.remove('searching');
+        banner.classList.add('not-found');
+        document.getElementById('wifiBannerText').textContent =
+            'Carte hors ligne. Si elle ne trouve plus son Wi-Fi maison, elle rouvre le portail de configuration au bout de 60 s : sur place, connectez-vous au Wi-Fi OPENDOM puis à l’interface locale (http://192.168.4.1).';
+        document.getElementById('wifiBannerLink').classList.add('hidden');
+        banner.classList.remove('hidden');
+    }
+
     startDataUpdates() {
         if (this.remoteMode) return;
         this.updateSensorData();
@@ -2222,12 +2663,22 @@ class OpenDOMApp {
                 this.updateActuatorData();
             }
         }, 2000); // Update every 2 seconds
+        // Etat du Wi-Fi maison (bandeau) et verification de la session
+        this.refreshWifiBanner();
+        if (this.wifiStatusInterval) clearInterval(this.wifiStatusInterval);
+        this.wifiStatusInterval = setInterval(() => {
+            if (this.authenticated) this.refreshWifiBanner();
+        }, 5000);
     }
 
     stopDataUpdates() {
         if (this.updateInterval) {
             clearInterval(this.updateInterval);
             this.updateInterval = null;
+        }
+        if (this.wifiStatusInterval) {
+            clearInterval(this.wifiStatusInterval);
+            this.wifiStatusInterval = null;
         }
     }
 }
