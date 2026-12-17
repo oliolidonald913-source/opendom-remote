@@ -1128,3 +1128,97 @@ body {
   color: var(--danger);
   border-color: var(--danger);
 }
+
+/* ===== Version 4 : identifiants, avertissement Wi-Fi OPENDOM, bandeau Wi-Fi ===== */
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  padding: var(--spacing-sm) 0;
+  margin-top: var(--spacing-sm);
+  align-self: center;
+}
+
+.link-btn:hover {
+  opacity: 0.8;
+}
+
+.credentials-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  margin: var(--spacing-md) 0;
+}
+
+.credentials-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.cred-tabs {
+  display: flex;
+  gap: var(--spacing-sm);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--spacing-md);
+}
+
+.cred-tab-btn {
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: var(--spacing-sm) var(--spacing-md);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.cred-tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+#credForm label {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  margin-bottom: var(--spacing-xs);
+}
+
+.warning-text {
+  color: var(--warning);
+  font-weight: 600;
+  line-height: 1.5;
+  margin: var(--spacing-md) 0;
+}
+
+.wifi-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  margin-bottom: var(--spacing-lg);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--accent);
+  background: rgba(0, 122, 255, 0.08);
+  line-height: 1.4;
+}
+
+.wifi-banner.not-found {
+  border-color: var(--warning);
+  background: rgba(255, 149, 0, 0.12);
+}
+
+.wifi-banner-link {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#credIntro {
+  margin-bottom: var(--spacing-md);
+}
