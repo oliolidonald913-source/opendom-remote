@@ -43,11 +43,11 @@
                     <div class="input-group">
                         <input type="text" id="brokerBase" placeholder="Topic de base (ex. opendom/maison)" autocomplete="off" autocapitalize="off">
                     </div>
-                    <p class="hint">Le mot de passe n'est pas mémorisé. Le serveur, le port, l'utilisateur et le topic restent enregistrés dans ce navigateur.</p>
+                    <p id="remoteInviteHint" class="hint invite-hint hidden">Les réglages du serveur ont été remplis par le lien reçu. Saisissez l’utilisateur et le mot de passe MQTT qu’on vous a donnés.</p>
+                    <p class="hint">Utilisateur et mot de passe : ceux du <strong>compte MQTT</strong> (serveur Internet), pas ceux de l’interface locale de la carte. Le mot de passe n'est pas mémorisé ; le reste est gardé dans ce navigateur.</p>
                 </div>
                 <button type="submit" class="btn btn-primary">Se connecter</button>
                 <div id="loginError" class="error-message"></div>
-                <button id="openLoginCredentials" type="button" class="link-btn">Changer le nom d'utilisateur / mot de passe</button>
             </form>
         </div>
     </div>
@@ -156,12 +156,170 @@
                 </div>
             </section>
 
-            <!-- Settings Section -->
+            <!-- Settings Section (Version 5 : tous les identifiants et les Wi-Fi sont ici) -->
             <section id="settingsSection" class="section">
                 <h2>Paramètres</h2>
                 <div id="localSettingsGrid" class="settings-grid">
+                    <!-- Accès à distance uniquement : état de la liaison -->
+                    <div id="remoteSettingsView" class="settings-card remote-only hidden">
+                        <h3>Connexion à distance</h3>
+                        <p class="card-intro">Votre téléphone joint la carte par un serveur MQTT sur Internet.</p>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Serveur MQTT</span>
+                                <span class="info-value"><span id="remoteBrokerStatus">--</span></span>
+                                <span class="info-desc">Liaison entre ce téléphone et le serveur.</span>
+                            </div>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Carte OPENDOM</span>
+                                <span class="info-value"><span id="remoteDeviceStatus">--</span></span>
+                                <span class="info-desc">« En ligne » : la carte est connectée au serveur et répond.</span>
+                            </div>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Compte MQTT utilisé</span>
+                                <span class="info-value"><span id="remoteMqttUser">--</span></span>
+                                <span class="info-desc">Compte saisi sur la page de connexion distante (géré chez votre fournisseur MQTT).</span>
+                            </div>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Topic de la carte</span>
+                                <span class="info-value"><code id="remoteTopicStatus">--</code></span>
+                                <span class="info-desc">Adresse de la carte sur le serveur MQTT.</span>
+                            </div>
+                        </div>
+                        <div class="invite-box">
+                            <span class="info-label">Inviter quelqu’un</span>
+                            <span class="info-desc">Le lien remplit l’adresse du serveur, le port et le topic. Envoyez le mot de passe MQTT à part (message séparé ou appel) : il n’est jamais dans le lien.</span>
+                            <label class="checkbox-inline"><input type="checkbox" id="inviteIncludeUser"> Mettre aussi mon utilisateur MQTT dans le lien</label>
+                            <button id="copyInviteLink" class="btn btn-secondary" type="button">Copier le lien d’invitation</button>
+                            <code id="inviteLinkText" class="invite-link hidden"></code>
+                        </div>
+                        <p class="hint">Les règles automatiques (alarme, éclairage…) tournent sur la carte : elles continuent même sans Internet.</p>
+                        <p class="hint">Pour modifier les appareils, les règles ou les identifiants à distance, le compte MQTT doit avoir le droit d’écrire sur <code>&lt;topic&gt;/config/request</code>.</p>
+                    </div>
+
+                    <div id="credentialsCard" class="settings-card">
+                        <h3>Identifiants</h3>
+                        <p class="card-intro">Chaque modification demande le mot de passe actuel. Les nouveaux identifiants restent enregistrés dans la carte, même après une mise à jour.</p>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Nom d’utilisateur</span>
+                                <span class="info-value"><span id="infoUsername">--</span></span>
+                                <span class="info-desc">À saisir sur la page de connexion de l’interface locale.</span>
+                            </div>
+                                <button class="btn btn-secondary btn-small" type="button" data-cred-mode="username">Modifier</button>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Mot de passe de connexion</span>
+                                <span class="info-value"><span class="masked" aria-label="masqué">••••••••</span></span>
+                                <span class="info-desc">À saisir sur la page de connexion, avec le nom d’utilisateur. 6 à 64 caractères.</span>
+                            </div>
+                                <button class="btn btn-secondary btn-small" type="button" data-cred-mode="password">Modifier</button>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Mot de passe administrateur</span>
+                                <span class="info-value"><span class="masked" aria-label="masqué">••••••••</span></span>
+                                <span class="info-desc">Demandé pour ajouter, modifier ou supprimer un appareil ou une règle, et pour changer le Wi-Fi de la carte. 6 à 64 caractères.</span>
+                            </div>
+                                <button class="btn btn-secondary btn-small" type="button" data-cred-mode="root">Modifier</button>
+                        </div>
+                        <p id="credentialsRemoteHint" class="hint remote-only hidden">À distance, chaque modification demande aussi le mot de passe administrateur. Les mots de passe sont chiffrés avant d’être envoyés : le serveur MQTT ne les voit pas.</p>
+                    </div>
+
+                    <div id="apSettingsCard" class="settings-card">
+                        <h3>Wi-Fi de la carte (point d’accès)</h3>
+                        <p class="card-intro">Réseau Wi-Fi créé par la carte elle-même. Connectez votre téléphone à ce réseau pour ouvrir l’interface locale, même sans Internet.</p>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Nom du réseau</span>
+                                <span class="info-value"><span id="infoApSsid">--</span></span>
+                                <span class="info-desc">1 à 32 caractères.</span>
+                            </div>
+                                <button class="btn btn-secondary btn-small" type="button" data-cred-mode="ap_name">Modifier</button>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Mot de passe du réseau</span>
+                                <span class="info-value"><span class="masked" aria-label="masqué">••••••••</span></span>
+                                <span class="info-desc">8 à 63 caractères (WPA2).</span>
+                            </div>
+                                <button class="btn btn-secondary btn-small" type="button" data-cred-mode="ap_pass">Modifier</button>
+                        </div>
+                        <div class="info-row local-only">
+                            <div class="info-main">
+                                <span class="info-label">Adresse de l’interface locale</span>
+                                <span class="info-value"><span id="infoApUrl">http://192.168.4.1</span></span>
+                                <span class="info-desc">À ouvrir dans le navigateur une fois connecté à ce réseau.</span>
+                            </div>
+                        </div>
+                        <div class="info-row local-only">
+                            <div class="info-main">
+                                <span class="info-label">Téléphones connectés</span>
+                                <span class="info-value"><span id="wifiClients">--</span></span>
+                                <span class="info-desc">Nombre d’appareils connectés en ce moment à ce réseau.</span>
+                            </div>
+                        </div>
+                        <p class="hint warning-text">Après un changement, la carte redémarre (environ 2 secondes) et tous les téléphones sont déconnectés : reconnectez-les avec le nouveau nom ou le nouveau mot de passe.</p>
+                    </div>
+
+                    <div id="homeWifiCard" class="settings-card">
+                        <h3>Wi-Fi de la maison (Internet)</h3>
+                        <p class="card-intro">Réseau de votre box. Il donne Internet à la carte pour l’accès à distance et l’heure exacte. Il doit être en 2,4 GHz.</p>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Réseau</span>
+                                <span class="info-value"><span id="infoWifiSsid">--</span></span>
+                                <span class="info-desc">Nom du Wi-Fi de la maison enregistré dans la carte.</span>
+                            </div>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">État</span>
+                                <span class="info-value"><span id="infoWifiState">--</span></span>
+                                <span class="info-desc"></span>
+                            </div>
+                        </div>
+                        <div class="info-row local-only">
+                            <div class="info-main">
+                                <span class="info-label">Adresse de la carte sur ce réseau</span>
+                                <span class="info-value"><span id="infoWifiIp">--</span></span>
+                                <span class="info-desc">Attribuée par la box.</span>
+                            </div>
+                        </div>
+                        <div class="card-actions local-only">
+                            <button id="wifiSettingsBtn" class="btn btn-secondary" type="button">Changer de Wi-Fi maison</button>
+                            <a id="remoteAccessLink" class="btn btn-primary hidden" href="https://oliolidonald913-source.github.io/opendom-remote/" target="_blank" rel="noopener noreferrer">Ouvrir l’accès à distance</a>
+                        </div>
+                        <p class="hint remote-only hidden">Ce réseau se change uniquement depuis l’interface locale : connectez le téléphone au Wi-Fi de la carte, puis ouvrez http://192.168.4.1 → Paramètres.</p>
+                    </div>
+
+                    <div id="factoryResetCard" class="settings-card">
+                        <h3>Retour aux identifiants d’usine</h3>
+                        <p class="card-intro">En cas d’oubli d’un mot de passe : maintenez le bouton <strong>BOOT</strong> de la carte enfoncé pendant <strong>10 secondes</strong>. La LED clignote en blanc à partir de 2 secondes, puis la carte redémarre.</p>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Remis aux valeurs d’usine</span>
+                                <span class="info-desc">Nom d’utilisateur, mot de passe de connexion, mot de passe administrateur, nom et mot de passe du Wi-Fi de la carte (valeurs du fichier <code>configuration.json</code>).</span>
+                            </div>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-main">
+                                <span class="info-label">Conservés</span>
+                                <span class="info-desc">Appareils, règles et Wi-Fi de la maison.</span>
+                            </div>
+                        </div>
+                        <p class="hint">Le bouton BOOT sert aussi de bouton d’urgence : l’alarme sonne dès l’appui. Si vous le maintenez 10 secondes, l’alarme s’arrête au redémarrage.</p>
+                    </div>
+
                     <div class="settings-card">
-                        <h3>Préférences</h3>
+                        <h3>Préférences de ce téléphone</h3>
                         <div class="setting-item">
                             <label>Thème sombre</label>
                             <button id="themeToggle" class="toggle-btn">
@@ -179,8 +337,9 @@
                             <button id="testNotificationBtn" class="btn btn-secondary">Tester</button>
                         </div>
                     </div>
-                    <div id="localSystemSettingsCard" class="settings-card">
-                        <h3>État du système</h3>
+
+                    <div id="localSystemSettingsCard" class="settings-card local-only">
+                        <h3>État de la carte</h3>
                         <div class="system-stats">
                             <div class="stat-item">
                                 <span>Mémoire libre</span>
@@ -191,48 +350,18 @@
                                 <span id="totalHeap">--</span>
                             </div>
                             <div class="stat-item">
-                                <span>Température CPU</span>
+                                <span>Température du processeur</span>
                                 <span id="cpuTemp">--</span>
                             </div>
-
                             <div class="stat-item">
-                                <span>Heure système</span>
+                                <span>Heure de la carte</span>
                                 <span id="currentTime">--</span>
-                            </div>
-                            <div class="stat-item">
-                                <span>Clients WiFi</span>
-                                <span id="wifiClients">--</span>
                             </div>
                             <div class="stat-item">
                                 <span>Modèle de puce</span>
                                 <span id="chipModel">--</span>
                             </div>
                         </div>
-                        <p id="wifiConnectionSummary" class="hint">État Wi-Fi : vérification…</p>
-                        <button id="wifiSettingsBtn" class="btn btn-secondary" type="button">Configurer le Wi-Fi</button>
-                        <a id="remoteAccessLink" class="btn btn-primary hidden" href="https://oliolidonald913-source.github.io/opendom-remote/" target="_blank" rel="noopener noreferrer">Accéder à distance</a>
-                    </div>
-                    <div id="credentialsCard" class="settings-card">
-                        <h3>Sécurité et accès</h3>
-                        <p class="hint">Chaque changement demande l’ancien mot de passe. Les nouveaux réglages sont gardés dans la carte, même après une mise à jour.</p>
-                        <div class="credentials-actions">
-                            <button class="btn btn-secondary" type="button" data-cred-mode="username">Changer le nom d’utilisateur</button>
-                            <button class="btn btn-secondary" type="button" data-cred-mode="password">Changer le mot de passe de connexion</button>
-                            <button class="btn btn-secondary" type="button" data-cred-mode="root">Changer le mot de passe administrateur</button>
-                            <button class="btn btn-secondary" type="button" data-cred-mode="ap">Wi-Fi OPENDOM (nom / mot de passe)</button>
-                        </div>
-                        <p id="credentialsRemoteHint" class="hint hidden">À distance, chaque changement est signé avec le mot de passe administrateur et les secrets sont chiffrés avant d’être envoyés au serveur MQTT. Il faut un compte MQTT autorisé à publier sur <code>&lt;base&gt;/config/request</code>.</p>
-                        <p class="hint">Retour aux identifiants d’usine : maintenez le bouton BOOT de la carte 10 secondes.</p>
-                    </div>
-                    <div id="remoteSettingsView" class="settings-card hidden">
-                        <h3>Connexion distante</h3>
-                        <div class="system-stats">
-                            <div class="stat-item"><span>Serveur</span><span id="remoteBrokerStatus">--</span></div>
-                            <div class="stat-item"><span>Carte</span><span id="remoteDeviceStatus">--</span></div>
-                            <div class="stat-item"><span>Topic</span><span id="remoteTopicStatus">--</span></div>
-                        </div>
-                        <p class="hint">Les règles automatiques continuent de fonctionner directement sur la carte, même sans connexion Internet. Pour modifier appareils et règles, utilisez un compte MQTT autorisé à publier sur <code>&lt;base&gt;/config/request</code>.</p>
-                        <p class="hint">La configuration Wi-Fi reste disponible depuis l’interface locale.</p>
                     </div>
                 </div>
             </section>
@@ -490,7 +619,7 @@
                 <button id="cancelRootAuth" class="btn btn-secondary">Annuler</button>
                 <button id="confirmRootAuth" class="btn btn-primary">Confirmer</button>
             </div>
-            <button id="openRootChangeFromModal" type="button" class="link-btn">Changer le mot de passe administrateur</button>
+            <p class="hint">Pour changer ce mot de passe : Paramètres → Identifiants → Mot de passe administrateur.</p>
         </div>
     </div>
 
@@ -501,14 +630,10 @@
                 <h3 id="credModalTitle">Identifiants</h3>
                 <button id="closeCredentials" class="close-btn" type="button" aria-label="Fermer">×</button>
             </div>
-            <div id="credModeTabs" class="cred-tabs hidden">
-                <button type="button" class="cred-tab-btn" data-cred-tab="username">Nom d’utilisateur</button>
-                <button type="button" class="cred-tab-btn" data-cred-tab="password">Mot de passe</button>
-            </div>
             <p id="credIntro" class="hint"></p>
             <form id="credForm" class="login-form" autocomplete="off" novalidate>
                 <div class="input-group" data-cred-field="oldUsername">
-                    <label for="credOldUsername">Ancien nom d’utilisateur</label>
+                    <label for="credOldUsername">Nom d’utilisateur actuel</label>
                     <input id="credOldUsername" type="text" maxlength="32" autocomplete="username" autocapitalize="off">
                 </div>
                 <div class="input-group" data-cred-field="currentPassword">
@@ -516,7 +641,7 @@
                     <input id="credCurrentPassword" type="password" maxlength="64" autocomplete="current-password">
                 </div>
                 <div class="input-group" data-cred-field="oldRoot">
-                    <label for="credOldRoot">Ancien mot de passe administrateur</label>
+                    <label for="credOldRoot">Mot de passe administrateur actuel</label>
                     <input id="credOldRoot" type="password" maxlength="64" autocomplete="off">
                 </div>
                 <div class="input-group" data-cred-field="newUsername">
@@ -524,7 +649,7 @@
                     <input id="credNewUsername" type="text" maxlength="32" autocomplete="off" autocapitalize="off">
                 </div>
                 <div class="input-group" data-cred-field="apSsid">
-                    <label for="credApSsid">Nom du Wi-Fi OPENDOM (1 à 32 caractères)</label>
+                    <label for="credApSsid">Nouveau nom du Wi-Fi de la carte (1 à 32 caractères)</label>
                     <input id="credApSsid" type="text" maxlength="32" autocomplete="off" autocapitalize="off">
                 </div>
                 <div class="input-group" data-cred-field="newPassword">
