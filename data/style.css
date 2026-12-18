@@ -1130,56 +1130,6 @@ body {
 }
 
 /* ===== Version 4 : identifiants, avertissement Wi-Fi OPENDOM, bandeau Wi-Fi ===== */
-.link-btn {
-  background: none;
-  border: none;
-  color: var(--accent);
-  cursor: pointer;
-  font-size: 0.875rem;
-  text-decoration: underline;
-  padding: var(--spacing-sm) 0;
-  margin-top: var(--spacing-sm);
-  align-self: center;
-}
-
-.link-btn:hover {
-  opacity: 0.8;
-}
-
-.credentials-actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  margin: var(--spacing-md) 0;
-}
-
-.credentials-actions .btn {
-  width: 100%;
-  justify-content: center;
-}
-
-.cred-tabs {
-  display: flex;
-  gap: var(--spacing-sm);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: var(--spacing-md);
-}
-
-.cred-tab-btn {
-  background: none;
-  border: none;
-  border-bottom: 3px solid transparent;
-  padding: var(--spacing-sm) var(--spacing-md);
-  color: var(--text-muted);
-  cursor: pointer;
-  font-weight: 500;
-}
-
-.cred-tab-btn.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
-
 #credForm label {
   display: block;
   font-size: 0.875rem;
@@ -1221,4 +1171,117 @@ body {
 
 #credIntro {
   margin-bottom: var(--spacing-md);
+}
+
+/* ===== Version 5 : Parametres clairs (valeurs actuelles + bouton Modifier) ===== */
+body.remote-mode .local-only { display: none !important; }
+body:not(.remote-mode) .remote-only { display: none !important; }
+
+.settings-card .card-intro {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin: calc(-1 * var(--spacing-md)) 0 var(--spacing-sm);
+}
+
+.info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.info-row:last-of-type {
+  border-bottom: none;
+}
+
+.info-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.info-label {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.info-value {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.info-value code,
+.info-desc code {
+  font-size: 0.85em;
+}
+
+.info-desc {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.info-desc:empty {
+  display: none;
+}
+
+.masked {
+  letter-spacing: 2px;
+}
+
+.btn.btn-small {
+  flex-shrink: 0;
+  padding: var(--spacing-sm) var(--spacing-md);
+  font-size: 0.875rem;
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+}
+
+.settings-card .hint.warning-text {
+  font-weight: 500;
+  font-size: 0.8125rem;
+}
+
+.invite-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md) 0;
+  border-top: 1px solid var(--border);
+  margin-top: var(--spacing-sm);
+}
+
+.checkbox-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.invite-link {
+  display: block;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+  padding: var(--spacing-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.invite-link.hidden { display: none; }
+
+.invite-hint {
+  color: var(--accent);
 }
