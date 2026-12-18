@@ -29,8 +29,8 @@ class OpenDOMApp {
         this.pendingRemoteRequests = new Map();
         this.remoteSigningKeyCache = null;
         this.mqttLoadPromise = null;
-        this.credMode = null;            // 'username' | 'password' | 'root' | 'ap'
-        this.credFromLogin = false;      // formulaire ouvert depuis la page de connexion
+        this.credMode = null;            // 'username' | 'password' | 'root' | 'ap_name' | 'ap_pass'
+        this.settingsInfo = {};          // valeurs affichees dans Parametres (aucun secret)
         this.wifiStatusInterval = null;
         
         this.init();
@@ -78,9 +78,9 @@ class OpenDOMApp {
         document.getElementById('localSystemSettingsCard').classList.add('hidden');
         document.getElementById('remoteSettingsView').classList.remove('hidden');
         document.getElementById('username').placeholder = 'Utilisateur MQTT';
-        // Les identifiants MQTT sont geres chez le fournisseur, pas par la carte
-        document.getElementById('openLoginCredentials').classList.add('hidden');
-        document.getElementById('credentialsRemoteHint').classList.remove('hidden');
+        // Version 5 : blocs propres au mode distant / local (voir .remote-only / .local-only)
+        document.body.classList.add('remote-mode');
+        document.querySelectorAll('.remote-only').forEach((el) => el.classList.remove('hidden'));
         document.getElementById('password').placeholder = 'Mot de passe MQTT';
 
         const saved = (key) => {
@@ -95,6 +95,24 @@ class OpenDOMApp {
         document.getElementById('brokerPath').value = saved('path') || '/mqtt';
         document.getElementById('brokerBase').value = saved('base');
         document.getElementById('username').value = saved('user');
+
+        // Version 5 : lien d'invitation. Les reglages du serveur sont dans la partie "#..." de
+        // l'adresse (jamais envoyee a un serveur web) ; le mot de passe n'y est jamais mis.
+        try {
+            const invite = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+            const map = { host: 'brokerHost', port: 'brokerPort', path: 'brokerPath', base: 'brokerBase', user: 'username' };
+            let used = false;
+            Object.keys(map).forEach((key) => {
+                const value = (invite.get(key) || '').trim();
+                if (value) { document.getElementById(map[key]).value = value; used = true; }
+            });
+            if (used) {
+                document.getElementById('remoteInviteHint').classList.remove('hidden');
+                document.getElementById(invite.get('user') ? 'password' : 'username').focus();
+            }
+        } catch (error) {
+            console.warn('Lien d’invitation illisible.', error);
+        }
 
         this.mqttLoadPromise = this.loadMqttLibrary();
         this.mqttLoadPromise.catch((error) => {
@@ -150,6 +168,8 @@ class OpenDOMApp {
         document.getElementById('remoteDeviceStatus').textContent =
             this.remoteDeviceOnline ? 'En ligne' : 'Hors ligne';
         document.getElementById('remoteTopicStatus').textContent = this.remoteBase || '--';
+        document.getElementById('remoteMqttUser').textContent = this.currentUser || '--';
+        this.renderSettingsInfo(this.settingsInfo);
     }
 
     async handleRemoteLogin() {
@@ -171,17 +191,26 @@ class OpenDOMApp {
             return;
         }
 
-        const host = document.getElementById('brokerHost').value.trim();
+        // Version 5 : saisie toleree (adresse collee avec "wss://", espaces, "/" en trop)
+        let host = document.getElementById('brokerHost').value.trim()
+            .replace(/^[a-z]+:\/\//i, '').replace(/[/:].*$/, '');
         const port = document.getElementById('brokerPort').value.trim();
-        const path = document.getElementById('brokerPath').value.trim();
-        const base = document.getElementById('brokerBase').value.trim().replace(/\/+$/, '');
+        let path = document.getElementById('brokerPath').value.trim() || '/mqtt';
+        if (path.charAt(0) !== '/') path = '/' + path;
+        const base = document.getElementById('brokerBase').value.trim().replace(/^\/+|\/+$/g, '');
         const username = document.getElementById('username').value.trim();
         const password = document.getElementById('password').value;
-        if (!host || !base || !username || !password ||
-            !/^[A-Za-z0-9.-]+$/.test(host) ||
-            !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535 ||
-            path.charAt(0) !== '/') {
-            errorDiv.textContent = 'Vérifiez le serveur, le port, le chemin, le topic et les identifiants.';
+        document.getElementById('brokerHost').value = host;
+        document.getElementById('brokerPath').value = path;
+        document.getElementById('brokerBase').value = base;
+        const missing = [];
+        if (!host || !/^[A-Za-z0-9.-]+$/.test(host)) missing.push('l’adresse du serveur MQTT');
+        if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) missing.push('le port (8084 en général)');
+        if (!base) missing.push('le topic de la carte');
+        if (!username) missing.push('l’utilisateur MQTT');
+        if (!password) missing.push('le mot de passe MQTT');
+        if (missing.length) {
+            errorDiv.textContent = 'À vérifier : ' + missing.join(', ') + '.';
             return;
         }
 
@@ -198,6 +227,8 @@ class OpenDOMApp {
         }
 
         if (this.remoteClient) this.remoteClient.end(true);
+        clearTimeout(this.remoteConnectWatchdog);
+        clearTimeout(this.remoteDeviceWatchdog);
         try {
             this.remoteClient = mqtt.connect('wss://' + host + ':' + port + path, {
                 username: username,
@@ -214,7 +245,26 @@ class OpenDOMApp {
             return;
         }
 
+        // Serveur injoignable : sans ce delai, la page restait sur l'ecran de connexion sans rien dire
+        const client = this.remoteClient;
+        this.remoteConnectWatchdog = setTimeout(() => {
+            if (this.remoteClient !== client || client.connected) return;
+            client.end(true);
+            this.setRemoteStatus('Serveur injoignable', 'danger');
+            errorDiv.textContent = 'Le serveur MQTT ne répond pas depuis ce réseau. Vérifiez l’adresse du serveur (« ' +
+                host + ' ») et le port (' + port + '). Si l’adresse est correcte, ce réseau bloque peut-être ce port : ' +
+                'essayez avec les données mobiles ou un autre Wi-Fi.';
+        }, 15000);
+
         this.remoteClient.on('connect', () => {
+            clearTimeout(this.remoteConnectWatchdog);
+            // Carte muette : le topic saisi est souvent en cause (majuscules, faute de frappe)
+            clearTimeout(this.remoteDeviceWatchdog);
+            this.remoteDeviceWatchdog = setTimeout(() => {
+                if (this.remoteClient === client && client.connected && !this.remoteDeviceOnline) {
+                    this.updateRemoteWifiBanner();
+                }
+            }, 8000);
             this.authenticated = true;
             this.currentUser = username;
             this.remoteClient.subscribe([
@@ -248,7 +298,19 @@ class OpenDOMApp {
             });
         });
         this.remoteClient.on('error', (error) => {
-            const message = 'Échec MQTT : ' + (error.message || 'vérifiez les identifiants et le serveur.');
+            const raw = String((error && error.message) || '');
+            const code = error && error.code;
+            let message;
+            if (code === 4 || code === 5 || code === 134 || code === 135 || /not authori[sz]ed|bad user ?name|password/i.test(raw)) {
+                // Identifiants refuses : inutile de reessayer en boucle
+                client.end(true);
+                clearTimeout(this.remoteConnectWatchdog);
+                message = 'Utilisateur ou mot de passe MQTT refusé par le serveur. Attention : il faut le compte MQTT ' +
+                    '(créé chez le fournisseur du serveur), pas le nom d’utilisateur de l’interface locale de la carte. ' +
+                    'Majuscules et minuscules comptent.';
+            } else {
+                message = 'Échec MQTT : ' + (raw || 'vérifiez l’adresse du serveur et le port.');
+            }
             errorDiv.textContent = message;
             this.setRemoteStatus('Erreur de connexion', 'danger');
             if (this.authenticated) this.showInternalNotification(message);
@@ -334,6 +396,7 @@ class OpenDOMApp {
             request.sig = await this.signRemoteConfig(this.rootPassword, request.requestId, ts, configJson);
         }
         const response = await this.publishRemoteRequest(request);
+        if (response.info) this.renderSettingsInfo(response.info);
         return response.config || {};
     }
 
@@ -528,22 +591,12 @@ class OpenDOMApp {
         });
 
         // Identifiants (Version 4) : local et distant
-        document.getElementById('openLoginCredentials').addEventListener('click', () => {
-            this.openCredentialsModal('password', true);
-        });
-        document.getElementById('openRootChangeFromModal').addEventListener('click', () => {
-            this.hideRootPasswordModal();
-            this.pendingAction = null;
-            this.openCredentialsModal('root', false);
-        });
+        document.getElementById('copyInviteLink').addEventListener('click', () => this.copyInviteLink());
+
+        // Version 5 : tous les changements d'identifiants partent de Parametres
         document.querySelectorAll('[data-cred-mode]').forEach((btn) => {
             btn.addEventListener('click', (e) => {
-                this.openCredentialsModal(e.currentTarget.dataset.credMode, false);
-            });
-        });
-        document.querySelectorAll('[data-cred-tab]').forEach((btn) => {
-            btn.addEventListener('click', (e) => {
-                this.setCredentialsMode(e.currentTarget.dataset.credTab);
+                this.openCredentialsModal(e.currentTarget.dataset.credMode);
             });
         });
         document.getElementById('credForm').addEventListener('submit', (e) => {
@@ -702,6 +755,7 @@ class OpenDOMApp {
             if (sectionName === 'home' || sectionName === 'devices') {
                 this.updateDeviceCards();
             } else if (sectionName === 'settings') {
+                this.refreshRemoteInfo();
                 this.setRemoteStatus(
                     this.remoteClient && this.remoteClient.connected ? 'Serveur connecté' : 'Déconnecté',
                     this.remoteClient && this.remoteClient.connected ? 'online' : 'offline'
@@ -1538,6 +1592,7 @@ class OpenDOMApp {
                     document.getElementById('chipModel').textContent = 
                         data.chipModel || '--';
                 }
+                this.renderSettingsInfo(data);
             })
             .catch(() => {
                 document.getElementById('freeMemory').textContent = '--';
@@ -1555,33 +1610,94 @@ class OpenDOMApp {
         });
     }
 
+    // Version 5 : remplit les cartes de Parametres (identifiants, Wi-Fi de la carte, Wi-Fi maison).
+    // Les valeurs viennent de /api/system (local) ou de la reponse "get" MQTT (distant).
+    // Toujours inserees avec textContent : un nom de Wi-Fi ne peut pas injecter de HTML.
+    renderSettingsInfo(info) {
+        info = info || {};
+        this.settingsInfo = Object.assign({}, this.settingsInfo, info);
+        const i = this.settingsInfo;
+        const set = (id, value) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = (value === undefined || value === null || value === '') ? '--' : String(value);
+        };
+        set('infoUsername', i.username);
+        set('infoApSsid', i.apSsid);
+        if (i.apIp) set('infoApUrl', 'http://' + i.apIp);
+        set('wifiClients', i.wifiClients);
+        set('infoWifiSsid', i.wifiSsid ? i.wifiSsid : 'Aucun (non configuré)');
+
+        let state;
+        let cls = '';
+        if (this.remoteMode) {
+            if (this.remoteDeviceOnline) { state = 'Connecté (la carte est en ligne)'; cls = 'text-success'; }
+            else { state = 'Inconnu : la carte est hors ligne'; cls = 'text-danger'; }
+        } else if (!i.wifiSsid || i.wifiState === 'disabled') {
+            state = 'Non configuré';
+        } else if (i.wifiState === 'connected' || i.wifiStaConnected) {
+            state = 'Connecté'; cls = 'text-success';
+        } else if (i.wifiState === 'not_found') {
+            state = 'Introuvable : vérifiez le nom, le mot de passe et la box'; cls = 'text-danger';
+        } else {
+            state = 'Connexion en cours…'; cls = 'text-warning';
+        }
+        const stateEl = document.getElementById('infoWifiState');
+        if (stateEl) {
+            stateEl.textContent = state;
+            stateEl.classList.remove('text-success', 'text-warning', 'text-danger');
+            if (cls) stateEl.classList.add(cls);
+        }
+        set('infoWifiIp', i.wifiIp || (this.remoteMode ? '' : 'Pas encore attribuée'));
+    }
+
+    // Lien d'invitation : adresse de cette page + reglages du serveur (jamais le mot de passe)
+    buildInviteLink(includeUser) {
+        const params = new URLSearchParams();
+        params.set('host', document.getElementById('brokerHost').value.trim());
+        params.set('port', document.getElementById('brokerPort').value.trim());
+        params.set('path', document.getElementById('brokerPath').value.trim());
+        params.set('base', this.remoteBase || document.getElementById('brokerBase').value.trim());
+        if (includeUser && this.currentUser) params.set('user', this.currentUser);
+        return window.location.origin + window.location.pathname + '?mode=remote#' + params.toString();
+    }
+
+    async copyInviteLink() {
+        const link = this.buildInviteLink(document.getElementById('inviteIncludeUser').checked);
+        const out = document.getElementById('inviteLinkText');
+        out.textContent = link;
+        out.classList.remove('hidden');
+        try {
+            await navigator.clipboard.writeText(link);
+            this.showInternalNotification('Lien copié. Envoyez le mot de passe MQTT séparément.');
+        } catch (error) {
+            this.showInternalNotification('Copiez le lien affiché sous le bouton.');
+        }
+    }
+
+    // Distant : redemande les informations a la carte (reponse "get"), sans message d'erreur
+    refreshRemoteInfo() {
+        if (!this.remoteMode || !this.remoteClient || !this.remoteClient.connected) return;
+        this.requestRemoteConfig('get').catch(() => {});
+    }
+
     async refreshWifiConnectionSummary() {
         if (this.remoteMode) return;
-        const summary = document.getElementById('wifiConnectionSummary');
         const remoteLink = document.getElementById('remoteAccessLink');
         try {
             const response = await fetch('/api/setup/status', { cache: 'no-store' });
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const status = await response.json();
-            if (status.connected) {
-                summary.textContent = 'Wi-Fi connecté : ' + status.ssid + ' — ' + status.ip;
-                summary.classList.add('text-success');
-                summary.classList.remove('text-danger');
-                remoteLink.classList.remove('hidden');
-            } else {
-                summary.textContent = status.state === 'connecting'
-                    ? 'État Wi-Fi : connexion en cours…'
-                    : status.state === 'failed'
-                        ? 'État Wi-Fi : connexion échouée. Vérifiez les identifiants.'
-                        : 'État Wi-Fi : non connecté.';
-                summary.classList.remove('text-success');
-                summary.classList.toggle('text-danger', status.state === 'failed');
-                remoteLink.classList.add('hidden');
-            }
+            const info = { wifiSsid: status.ssid || '', wifiIp: status.connected ? status.ip : '' };
+            if (status.connected) info.wifiState = 'connected';
+            else if (status.state === 'failed') info.wifiState = 'not_found';
+            else if (!status.ssid) info.wifiState = 'disabled';
+            else info.wifiState = 'searching';
+            info.wifiStaConnected = !!status.connected;
+            this.renderSettingsInfo(info);
+            remoteLink.classList.toggle('hidden', !status.connected);
         } catch (error) {
-            summary.textContent = 'État Wi-Fi indisponible : ' + error.message;
-            summary.classList.remove('text-success');
-            summary.classList.add('text-danger');
+            const stateEl = document.getElementById('infoWifiState');
+            if (stateEl) stateEl.textContent = 'Indisponible (' + error.message + ')';
             remoteLink.classList.add('hidden');
         }
     }
@@ -2280,21 +2396,26 @@ class OpenDOMApp {
         return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
     }
 
-    openCredentialsModal(mode, fromLogin) {
-        this.credFromLogin = !!fromLogin && !this.remoteMode;
+    // mode : 'username' | 'password' | 'root' | 'ap_name' | 'ap_pass'
+    openCredentialsModal(mode) {
         this.credPending = null;
         document.querySelectorAll('#credForm input').forEach((input) => { input.value = ''; });
-        document.getElementById('credModeTabs').classList.toggle('hidden', !this.credFromLogin);
         this.setCredentialsMode(mode);
         document.getElementById('credentialsModal').classList.add('active');
-        if (mode === 'ap' && !this.remoteMode) {
-            // Pre-remplit le nom actuel (le mot de passe n'est jamais renvoye par la carte)
+        // Valeurs actuelles (jamais de mot de passe : la carte ne les renvoie pas)
+        const fill = () => {
+            const i = this.settingsInfo;
+            const userInput = document.getElementById('credOldUsername');
+            if (mode === 'username' && i.username && !userInput.value) userInput.value = i.username;
+            const ssidInput = document.getElementById('credApSsid');
+            if (mode === 'ap_name' && i.apSsid && !ssidInput.value) ssidInput.value = i.apSsid;
+            this.setCredentialsMode(mode);  // textes avec les valeurs actuelles
+        };
+        fill();
+        if (!this.remoteMode) {
             fetch('/api/system', { cache: 'no-store' })
                 .then((r) => (r.ok ? r.json() : null))
-                .then((data) => {
-                    const ssidInput = document.getElementById('credApSsid');
-                    if (data && data.apSsid && !ssidInput.value) ssidInput.value = data.apSsid;
-                })
+                .then((data) => { if (data) { this.renderSettingsInfo(data); fill(); } })
                 .catch(() => {});
         }
     }
@@ -2317,11 +2438,14 @@ class OpenDOMApp {
     credFieldsFor(mode) {
         const admin = this.remoteMode ? ['adminPassword'] : [];
         if (mode === 'username') return ['oldUsername', 'currentPassword', 'newUsername'].concat(admin);
-        if (mode === 'password') {
-            return (this.credFromLogin ? ['oldUsername'] : [])
-                .concat(['currentPassword', 'newPassword', 'confirmPassword'], admin);
-        }
+        if (mode === 'password') return ['currentPassword', 'newPassword', 'confirmPassword'].concat(admin);
         if (mode === 'root') return ['oldRoot', 'newPassword', 'confirmPassword'];
+        if (mode === 'ap_name') return ['apSsid', 'adminPassword'];
+        if (mode === 'ap_pass') {
+            // Le nom actuel est connu : il n'est pas redemande. Sinon on le demande.
+            return (this.settingsInfo.apSsid ? [] : ['apSsid'])
+                .concat(['newPassword', 'confirmPassword', 'adminPassword']);
+        }
         return ['apSsid', 'newPassword', 'confirmPassword', 'adminPassword'];
     }
 
@@ -2331,38 +2455,46 @@ class OpenDOMApp {
         document.querySelectorAll('[data-cred-field]').forEach((group) => {
             group.classList.toggle('hidden', !fields.includes(group.dataset.credField));
         });
-        document.querySelectorAll('[data-cred-tab]').forEach((tab) => {
-            tab.classList.toggle('active', tab.dataset.credTab === mode);
-        });
 
-        const limits = CRED_LIMITS;
+        const L = CRED_LIMITS;
+        const i = this.settingsInfo || {};
+        const q = (v) => (v ? '« ' + v + ' »' : '');
+        const relogin = this.remoteMode
+            ? ' Les personnes connectées à l’interface locale devront se reconnecter.'
+            : ' Vous serez ensuite déconnecté : reconnectez-vous avec les nouveaux identifiants.';
+        const apRestart = ' La carte redémarre et les téléphones connectés à ce Wi-Fi sont déconnectés.';
         const texts = {
             username: ['Changer le nom d’utilisateur',
-                'Saisissez l’ancien nom d’utilisateur et le mot de passe actuel, puis le nouveau nom.', ''],
+                'Nom actuel : ' + (q(i.username) || 'voir Paramètres') + '. Confirmez avec votre mot de passe de connexion, puis saisissez le nouveau nom (' +
+                L.userMin + ' à ' + L.userMax + ' caractères). Le mot de passe ne change pas.' + relogin, ''],
             password: ['Changer le mot de passe de connexion',
-                'Saisissez le mot de passe actuel, puis le nouveau deux fois.',
-                `Nouveau mot de passe de connexion (${limits.loginPwMin} à ${limits.pwMax} caractères)`],
+                'Saisissez le mot de passe de connexion actuel, puis le nouveau deux fois. Le nom d’utilisateur ne change pas.' + relogin,
+                `Nouveau mot de passe de connexion (${L.loginPwMin} à ${L.pwMax} caractères)`],
             root: ['Changer le mot de passe administrateur',
-                'Saisissez l’ancien mot de passe administrateur, puis le nouveau deux fois.',
-                `Nouveau mot de passe administrateur (${limits.rootPwMin} à ${limits.pwMax} caractères)`],
-            ap: ['Wi-Fi OPENDOM de la carte',
-                'Réglage système : le mot de passe administrateur actuel est demandé.',
-                `Nouveau mot de passe du Wi-Fi OPENDOM (${limits.apPwMin} à ${limits.apPwMax} caractères, WPA2)`]
-        }[mode];
+                'Ce mot de passe protège les appareils, les règles et le Wi-Fi de la carte. Saisissez l’actuel, puis le nouveau deux fois.' +
+                (this.remoteMode ? ' Vous serez déconnecté de l’accès à distance.' : relogin),
+                `Nouveau mot de passe administrateur (${L.rootPwMin} à ${L.pwMax} caractères)`],
+            ap_name: ['Changer le nom du Wi-Fi de la carte',
+                'Nom actuel : ' + (q(i.apSsid) || 'inconnu') + '. Le mot de passe de ce Wi-Fi ne change pas.' + apRestart, ''],
+            ap_pass: ['Changer le mot de passe du Wi-Fi de la carte',
+                (i.apSsid ? 'Réseau : ' + q(i.apSsid) + ' (le nom ne change pas). ' : '') +
+                'Saisissez le nouveau mot de passe deux fois.' + apRestart,
+                `Nouveau mot de passe du Wi-Fi de la carte (${L.apPwMin} à ${L.apPwMax} caractères)`],
+            ap: ['Wi-Fi de la carte', 'Nouveau nom et nouveau mot de passe.' + apRestart,
+                `Nouveau mot de passe du Wi-Fi de la carte (${L.apPwMin} à ${L.apPwMax} caractères)`]
+        }[mode] || ['Identifiants', '', ''];
         document.getElementById('credModalTitle').textContent = texts[0];
         let intro = texts[1];
         if (this.remoteMode && (mode === 'username' || mode === 'password')) {
             intro += ' À distance, le mot de passe administrateur est aussi demandé pour signer la demande.';
         }
-        if (mode === 'username' || mode === 'password' || mode === 'root') {
-            intro += ' Toutes les sessions seront fermées : il faudra se reconnecter.';
-        }
         document.getElementById('credIntro').textContent = intro;
         if (texts[2]) document.getElementById('credNewPasswordLabel').textContent = texts[2];
-        const maxLen = mode === 'ap' ? limits.apPwMax : limits.pwMax;
+        const isAp = mode === 'ap' || mode === 'ap_name' || mode === 'ap_pass';
+        const maxLen = isAp ? L.apPwMax : L.pwMax;
         document.getElementById('credNewPassword').maxLength = maxLen;
         document.getElementById('credConfirmPassword').maxLength = maxLen;
-        document.getElementById('submitCredentials').textContent = mode === 'ap' ? 'Continuer' : 'Valider';
+        document.getElementById('submitCredentials').textContent = isAp ? 'Continuer' : 'Valider';
         this.setCredMessage('', '');
     }
 
@@ -2388,31 +2520,45 @@ class OpenDOMApp {
             if (oldValue !== undefined && values.newPassword === oldValue) return 'Le nouveau mot de passe doit être différent de l’ancien.';
             return '';
         };
+        const checkSsid = () => {
+            const len = this.byteLength(values.apSsid);
+            if (len < L.apSsidMin || len > L.apSsidMax || this.hasControlChars(values.apSsid)) {
+                return `Nom du Wi-Fi de la carte : ${L.apSsidMin} à ${L.apSsidMax} caractères.`;
+            }
+            return '';
+        };
         const needAdmin = this.remoteMode && (mode === 'username' || mode === 'password');
         if (needAdmin && !values.adminPassword) return { error: 'Mot de passe administrateur requis.' };
 
         if (mode === 'username') {
-            if (!values.oldUsername || !values.currentPassword) return { error: 'Ancien nom d’utilisateur et mot de passe actuel requis.' };
+            if (!values.oldUsername || !values.currentPassword) return { error: 'Nom d’utilisateur actuel et mot de passe de connexion requis.' };
             const len = this.byteLength(values.newUsername);
             if (len < L.userMin || len > L.userMax || this.hasControlChars(values.newUsername) ||
                 values.newUsername !== values.newUsername.trim()) {
                 return { error: `Nouveau nom d’utilisateur : ${L.userMin} à ${L.userMax} caractères, sans espace au début ni à la fin.` };
             }
-            if (values.newUsername === values.oldUsername) return { error: 'Le nouveau nom d’utilisateur doit être différent de l’ancien.' };
+            if (values.newUsername === values.oldUsername) return { error: 'Le nouveau nom d’utilisateur doit être différent de l’actuel.' };
         } else if (mode === 'password') {
-            if (this.credFromLogin && !values.oldUsername) return { error: 'Nom d’utilisateur requis.' };
             if (!values.currentPassword) return { error: 'Mot de passe actuel requis.' };
             const err = checkNew(L.loginPwMin, L.pwMax, values.currentPassword);
             if (err) return { error: err };
         } else if (mode === 'root') {
-            if (!values.oldRoot) return { error: 'Ancien mot de passe administrateur requis.' };
+            if (!values.oldRoot) return { error: 'Mot de passe administrateur actuel requis.' };
             const err = checkNew(L.rootPwMin, L.pwMax, values.oldRoot);
             if (err) return { error: err };
-        } else if (mode === 'ap') {
-            const len = this.byteLength(values.apSsid);
-            if (len < L.apSsidMin || len > L.apSsidMax || this.hasControlChars(values.apSsid)) {
-                return { error: `Nom du Wi-Fi OPENDOM : ${L.apSsidMin} à ${L.apSsidMax} caractères.` };
+        } else if (mode === 'ap_name') {
+            const err = checkSsid();
+            if (err) return { error: err };
+            if (this.settingsInfo.apSsid && values.apSsid === this.settingsInfo.apSsid) {
+                return { error: 'Le nouveau nom doit être différent du nom actuel.' };
             }
+            if (!values.adminPassword) return { error: 'Mot de passe administrateur actuel requis.' };
+            values.newPassword = '';        // vide = mot de passe du Wi-Fi conserve
+            values.confirmPassword = '';
+        } else if (mode === 'ap_pass' || mode === 'ap') {
+            if (mode === 'ap_pass' && this.settingsInfo.apSsid) values.apSsid = this.settingsInfo.apSsid;
+            const ssidErr = checkSsid();
+            if (ssidErr) return { error: ssidErr };
             const err = checkNew(L.apPwMin, L.apPwMax);
             if (err) return { error: err };
             if (!values.adminPassword) return { error: 'Mot de passe administrateur actuel requis.' };
@@ -2428,14 +2574,19 @@ class OpenDOMApp {
             this.setCredMessage(check.error, 'text-danger');
             return;
         }
-        this.credPending = { mode: this.credMode, fromLogin: this.credFromLogin, values: check.values };
-        if (this.credMode === 'ap') {
+        const mode = this.credMode;
+        this.credPending = { mode, values: check.values };
+        if (mode === 'ap' || mode === 'ap_name' || mode === 'ap_pass') {
             // Avertissement AVANT tout envoi : rien n'est enregistre sans "Confirmer"
             document.getElementById('apWarningText').textContent = this.remoteMode
-                ? 'Les téléphones connectés au Wi-Fi OPENDOM seront déconnectés. Ils devront se reconnecter au Wi-Fi avec le nouveau nom / mot de passe.'
-                : 'Votre téléphone sera déconnecté. Reconnectez-vous au Wi-Fi avec le nouveau nom / mot de passe.';
-            document.getElementById('apWarningDetail').textContent =
-                'Nouveau nom : « ' + check.values.apSsid + ' ». La carte redémarre environ 1 seconde après la confirmation.';
+                ? 'Les téléphones connectés au Wi-Fi de la carte seront déconnectés. Ils devront se reconnecter avec le nouveau nom ou le nouveau mot de passe.'
+                : 'Votre téléphone va être déconnecté du Wi-Fi de la carte. Reconnectez-le ensuite avec le nouveau nom ou le nouveau mot de passe.';
+            document.getElementById('apWarningDetail').textContent = (mode === 'ap_pass'
+                ? 'Réseau : « ' + check.values.apSsid + ' » (nom inchangé), nouveau mot de passe.'
+                : mode === 'ap_name'
+                    ? 'Nouveau nom : « ' + check.values.apSsid + ' » (mot de passe inchangé).'
+                    : 'Nouveau nom : « ' + check.values.apSsid + ' ».') +
+                ' La carte redémarre environ 2 secondes après la confirmation.';
             document.getElementById('apWarningModal').classList.add('active');
             return;
         }
@@ -2473,11 +2624,11 @@ class OpenDOMApp {
         } else if (pending.mode === 'password') {
             body = { mode: 'password', current_password: v.currentPassword,
                 new_password: v.newPassword, confirm_password: v.confirmPassword };
-            if (pending.fromLogin) body.old_username = v.oldUsername;
         } else if (pending.mode === 'root') {
             url = '/api/credentials/root';
             body = { old_password: v.oldRoot, new_password: v.newPassword, confirm_password: v.confirmPassword };
         } else {
+            // ap_name : mot de passe vide = conserve ; ap_pass : nom actuel renvoye tel quel
             url = '/api/credentials/ap';
             headers['X-Root-Password'] = v.adminPassword;
             body = { ssid: v.apSsid, password: v.newPassword, confirm_password: v.confirmPassword };
@@ -2553,9 +2704,11 @@ class OpenDOMApp {
     onCredentialsChanged(pending) {
         const mode = pending.mode;
         this.hideCredentialsModal();
-        if (mode === 'ap') {
-            this.showInternalNotification('Wi-Fi OPENDOM modifié : « ' + pending.values.apSsid +
-                ' ». La carte redémarre ; reconnectez-vous avec le nouveau nom et le nouveau mot de passe.');
+        if (mode === 'ap' || mode === 'ap_name' || mode === 'ap_pass') {
+            this.renderSettingsInfo({ apSsid: pending.values.apSsid });
+            this.showInternalNotification(mode === 'ap_pass'
+                ? 'Mot de passe du Wi-Fi « ' + pending.values.apSsid + ' » modifié. La carte redémarre : reconnectez le téléphone avec le nouveau mot de passe.'
+                : 'Wi-Fi de la carte renommé « ' + pending.values.apSsid + ' ». La carte redémarre : reconnectez le téléphone à ce nouveau nom.');
             if (!this.remoteMode) this.stopDataUpdates();
             return;
         }
@@ -2648,7 +2801,9 @@ class OpenDOMApp {
         banner.classList.remove('searching');
         banner.classList.add('not-found');
         document.getElementById('wifiBannerText').textContent =
-            'Carte hors ligne. Si elle ne trouve plus son Wi-Fi maison, elle rouvre le portail de configuration au bout de 60 s : sur place, connectez-vous au Wi-Fi OPENDOM puis à l’interface locale (http://192.168.4.1).';
+            'Connecté au serveur, mais la carte ne répond pas sur le topic « ' + this.remoteBase + ' ». ' +
+            'Vérifiez ce topic (majuscules comprises) : il doit être identique à celui de la carte. ' +
+            'S’il est correct, la carte est éteinte ou n’a plus Internet : sur place, connectez-vous au Wi-Fi de la carte puis à http://192.168.4.1.';
         document.getElementById('wifiBannerLink').classList.add('hidden');
         banner.classList.remove('hidden');
     }
